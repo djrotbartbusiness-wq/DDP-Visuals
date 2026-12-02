@@ -78,6 +78,7 @@ const ring = (patch: Partial<SpectrumRingLayer> = {}): SpectrumRingLayer => ({
   maxLength: 120,
   barFill: 0.62,
   mode: 'bars',
+  fill: false,
   color1: '#ffffff',
   color2: '#6ee7ff',
   glow: 1.1,

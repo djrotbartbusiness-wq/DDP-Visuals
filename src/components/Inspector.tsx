@@ -820,6 +820,11 @@ function RingControls({ layer, set }: { layer: SpectrumRingLayer; set: SetLayer 
         checked={layer.reverse}
         onChange={(reverse) => set({ reverse }, 'reverse')}
       />
+      <Toggle
+        label="Fill spectrum"
+        checked={!!layer.fill}
+        onChange={(fill) => set({ fill }, 'fillMode')}
+      />
       <ColorField label="Color A" value={layer.color1} onChange={(color1) => set({ color1 }, 'c1')} />
       <ColorField label="Color B" value={layer.color2} onChange={(color2) => set({ color2 }, 'c2')} />
       <ColorField

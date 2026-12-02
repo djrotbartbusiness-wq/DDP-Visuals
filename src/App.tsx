@@ -3,6 +3,7 @@ import { HomePage } from './components/HomePage';
 import { StudioPage } from './components/StudioPage';
 import { AdminPage } from './components/AdminPage';
 import { getPresenceId, sendPresence } from './api';
+import { useUser } from './userStore';
 
 function useHashRoute() {
   const [hash, setHash] = useState(() => window.location.hash || '#/');
@@ -29,6 +30,8 @@ export default function App() {
     const t = window.setInterval(() => sendPresence(id), 15000);
     return () => window.clearInterval(t);
   }, []);
+
+  useEffect(() => { void useUser.getState().init(); }, []);
 
   if (isAdmin) return <AdminPage />;
   return isStudio ? <StudioPage /> : <HomePage />;

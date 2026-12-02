@@ -9,6 +9,7 @@ import { useStudio } from '../store';
 import { TemplatePreview } from './TemplatePreview';
 import { Brand, DevWatermark } from './Brand';
 import { fetchTemplates, useTemplate as trackUse, type CommunityTemplate } from '../api';
+import { UserAuth } from './UserAuth';
 
 type GalleryItem = {
   id: string;
@@ -86,6 +87,7 @@ export function HomePage() {
           <a href="#workflow">Workflow</a>
         </nav>
         <div className="site-header__right">
+          <UserAuth />
           <a className="btn btn--sm" href="#/studio">Open studio <ArrowRight size={14} /></a>
         </div>
       </header>

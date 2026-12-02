@@ -133,6 +133,7 @@ export function createRingLayer(partial: Partial<SpectrumRingLayer> = {}): Spect
     maxLength: 120,
     barFill: 0.6,
     mode: 'bars',
+    fill: false,
     color1: '#ffffff',
     color2: '#67e8f9',
     glow: 1,

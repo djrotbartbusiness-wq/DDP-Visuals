@@ -1,0 +1,15 @@
+[package]
+name = "dd-prod-visuals"
+version = "1.0.0"
+description = "DD PROD VISUALS - browser music visualizer studio"
+
+[fs]
+"/app" = "."
+
+[[command]]
+name = "start"
+module = "wasmer/node:node"
+runner = "wasmer/node"
+
+[command.annotations.wasi]
+env = ["PORT=8080"]

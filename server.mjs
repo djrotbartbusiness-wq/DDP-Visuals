@@ -38,7 +38,8 @@ function uid(prefix = 'tpl') {
 async function loadData() {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
-    return JSON.parse(raw);
+    const d = JSON.parse(raw);
+    return { templates: [], pending: [], usage: {}, adminSessions: {}, online: {}, users: [], userSessions: {}, userProjects: {}, ...d };
   } catch {
     return {
       templates: [],
@@ -46,6 +47,9 @@ async function loadData() {
       usage: {},
       adminSessions: {},
       online: {},
+      users: [],
+      userSessions: {},
+      userProjects: {},
     };
   }
 }
@@ -105,6 +109,118 @@ async function requireAdmin(req, res, next) {
   next();
 }
 
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  try { return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(test, 'hex')); } catch { return false; }
+}
+async function getUserFromReq(req) {
+  const token = String(req.headers['x-user-token'] || '');
+  if (!token) return null;
+  const data = await loadData();
+  const session = data.userSessions?.[token];
+  if (!session || Date.now() > session.exp) return null;
+  const user = (data.users || []).find(u => u.id === session.userId);
+  if (!user) return null;
+  return { token, user, data, session };
+}
+
+app.post('/api/user/register', async (req, res) => {
+  const { username, password } = req.body || {};
+  const u = String(username || '').trim().toLowerCase();
+  const p = String(password || '');
+  if (!/^[a-z0-9_-]{3,24}$/.test(u)) { res.status(400).json({ error: 'Username must be 3-24 chars: letters, numbers, _ -' }); return; }
+  if (p.length < 4) { res.status(400).json({ error: 'Password must be at least 4 characters' }); return; }
+  const data = await loadData();
+  data.users = data.users || [];
+  if (data.users.some(x => x.username === u)) { res.status(409).json({ error: 'Username already taken' }); return; }
+  const user = { id: uid('usr'), username: u, password: hashPassword(p), createdAt: Date.now() };
+  data.users.push(user);
+  const token = crypto.randomBytes(24).toString('hex');
+  data.userSessions = data.userSessions || {};
+  data.userSessions[token] = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 };
+  await saveData(data);
+  res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+});
+
+app.post('/api/user/login', async (req, res) => {
+  const { username, password } = req.body || {};
+  const u = String(username || '').trim().toLowerCase();
+  const p = String(password || '');
+  const data = await loadData();
+  const user = (data.users || []).find(x => x.username === u);
+  if (!user || !verifyPassword(p, user.password)) { res.status(401).json({ error: 'Invalid username or password' }); return; }
+  const token = crypto.randomBytes(24).toString('hex');
+  data.userSessions = data.userSessions || {};
+  data.userSessions[token] = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 };
+  await saveData(data);
+  res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+});
+
+app.get('/api/user/me', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
+  res.json({ ok: true, user: { id: auth.user.id, username: auth.user.username } });
+});
+
+app.post('/api/user/logout', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (auth) {
+    delete auth.data.userSessions[auth.token];
+    await saveData(auth.data);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/user/projects', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
+  const list = (auth.data.userProjects?.[auth.user.id] || []).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, thumbnail: p.thumbnail || null }));
+  list.sort((a,b)=> (b.updatedAt||0)-(a.updatedAt||0));
+  res.json({ projects: list });
+});
+
+app.post('/api/user/projects', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
+  const { id, name, project, thumbnail } = req.body || {};
+  if (!project) { res.status(400).json({ error: 'project required' }); return; }
+  auth.data.userProjects = auth.data.userProjects || {};
+  auth.data.userProjects[auth.user.id] = auth.data.userProjects[auth.user.id] || [];
+  const list = auth.data.userProjects[auth.user.id];
+  const pid = String(id || uid('uprj'));
+  const existing = list.find(x => x.id === pid);
+  const entry = { id: pid, name: String(name || project.name || 'Untitled'), project, thumbnail: thumbnail || existing?.thumbnail || null, updatedAt: Date.now() };
+  if (existing) Object.assign(existing, entry); else list.unshift(entry);
+  auth.data.userProjects[auth.user.id] = list.slice(0, 50);
+  await saveData(auth.data);
+  res.json({ ok: true, project: { id: entry.id, name: entry.name, updatedAt: entry.updatedAt, thumbnail: entry.thumbnail } });
+});
+
+app.get('/api/user/projects/:id', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
+  const id = String(req.params.id || '');
+  const item = (auth.data.userProjects?.[auth.user.id] || []).find(x => x.id === id);
+  if (!item) { res.status(404).json({ error: 'Not found' }); return; }
+  res.json({ project: item });
+});
+
+app.delete('/api/user/projects/:id', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
+  const id = String(req.params.id || '');
+  auth.data.userProjects = auth.data.userProjects || {};
+  auth.data.userProjects[auth.user.id] = (auth.data.userProjects[auth.user.id] || []).filter(x => x.id !== id);
+  await saveData(auth.data);
+  res.json({ ok: true });
+});
+
 app.get('/api/templates', async (_req, res) => {
   const data = await loadData();
   const usage = data.usage || {};
@@ -119,15 +235,17 @@ app.get('/api/templates/all', requireAdmin, (req, res) => {
 });
 
 app.post('/api/templates/publish', async (req, res) => {
+  const auth = await getUserFromReq(req);
+  if (!auth) { res.status(401).json({ error: 'Login required to publish templates' }); return; }
   const { name, creator, description, project, thumbnail } = req.body || {};
-  if (!name || !creator || !project) {
-    res.status(400).json({ error: 'name, creator, project required' });
+  if (!name || !project) {
+    res.status(400).json({ error: 'name and project required' });
     return;
   }
-  const data = await loadData();
+  const data = auth.data;
   const id = uid('pub');
   data.pending = data.pending || [];
-  data.pending.push({ id, name, creator, description: description || '', project, thumbnail: thumbnail || null, createdAt: Date.now() });
+  data.pending.push({ id, name, creator: String(creator || auth.user.username), description: description || '', project, thumbnail: thumbnail || null, createdAt: Date.now(), userId: auth.user.id });
   await saveData(data);
   res.json({ ok: true, id });
 });

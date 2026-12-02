@@ -26,6 +26,10 @@ export function normalizeProject(project: Project): Project {
     ...p,
     cameraShake: p.cameraShake ?? { enabled: false, source: 'kick', amount: 0.35, smoothing: 0.2 },
     layers: p.layers.map((layer) => {
+      if (layer.type === 'spectrumRing') {
+        const r = layer as Layer & { fill?: boolean };
+        return { ...r, fill: !!r.fill } as Layer;
+      }
       if (layer.type !== 'image') return layer;
       const img = layer as Layer & {
         maskCircle?: boolean;

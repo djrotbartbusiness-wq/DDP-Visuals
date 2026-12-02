@@ -37,14 +37,45 @@ export async function fetchAllTemplates(token: string) {
   );
 }
 
+const USER_TOKEN_KEY = 'ddpv.user.token';
+export function getUserToken() { return localStorage.getItem(USER_TOKEN_KEY) || ''; }
+export function setUserToken(token: string) { if (token) localStorage.setItem(USER_TOKEN_KEY, token); else localStorage.removeItem(USER_TOKEN_KEY); }
+
 export async function publishTemplate(payload: { name: string; creator: string; description: string; project: Project; thumbnail: string | null }) {
   return j<{ ok: boolean; id: string }>(
     await fetch('/api/templates/publish', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-user-token': getUserToken() },
       body: JSON.stringify(payload),
     }),
   );
+}
+
+export interface UserInfo { id: string; username: string; }
+
+export async function userRegister(username: string, password: string) {
+  return j<{ ok: boolean; token: string; user: UserInfo }>(await fetch('/api/user/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }));
+}
+export async function userLogin(username: string, password: string) {
+  return j<{ ok: boolean; token: string; user: UserInfo }>(await fetch('/api/user/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }));
+}
+export async function userMe() {
+  return j<{ ok: boolean; user: UserInfo }>(await fetch('/api/user/me', { headers: { 'x-user-token': getUserToken() } }));
+}
+export async function userLogout() {
+  return j<{ ok: boolean }>(await fetch('/api/user/logout', { method: 'POST', headers: { 'x-user-token': getUserToken() } }));
+}
+export async function listUserProjects() {
+  return j<{ projects: Array<{ id: string; name: string; updatedAt: number; thumbnail: string | null }> }>(await fetch('/api/user/projects', { headers: { 'x-user-token': getUserToken() } }));
+}
+export async function saveUserProject(payload: { id?: string; name: string; project: Project; thumbnail?: string | null }) {
+  return j<{ ok: boolean; project: { id: string; name: string; updatedAt: number; thumbnail: string | null } }>(await fetch('/api/user/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-user-token': getUserToken() }, body: JSON.stringify(payload) }));
+}
+export async function getUserProject(id: string) {
+  return j<{ project: { id: string; name: string; project: Project; thumbnail: string | null; updatedAt: number } }>(await fetch(`/api/user/projects/${encodeURIComponent(id)}`, { headers: { 'x-user-token': getUserToken() } }));
+}
+export async function deleteUserProject(id: string) {
+  return j<{ ok: boolean }>(await fetch(`/api/user/projects/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'x-user-token': getUserToken() } }));
 }
 
 export async function useTemplate(id: string) {

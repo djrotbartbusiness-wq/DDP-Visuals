@@ -94,6 +94,7 @@ export interface SpectrumRingLayer extends LayerBase {
   maxLength: number;
   barFill: number;
   mode: RingMode;
+  fill: boolean;
   color1: string;
   color2: string;
   glow: number;

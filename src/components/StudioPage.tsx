@@ -25,6 +25,8 @@ import { saveProject } from '../storage';
 import { findLogoLayer, imageFromFile } from '../layers';
 import { publishTemplate } from '../api';
 import { generateThumbnail } from '../thumbnail';
+import { UserAuth } from './UserAuth';
+import { useUser } from '../userStore';
 
 export function StudioPage() {
   const [exportOpen, setExportOpen] = useState(false);
@@ -46,6 +48,7 @@ export function StudioPage() {
   const setPlaying = useStudio((s) => s.setPlaying);
   const showToast = useStudio((s) => s.showToast);
   const clearToast = useStudio((s) => s.clearToast);
+  const user = useUser((s) => s.user);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -241,7 +244,8 @@ export function StudioPage() {
             <FolderOpen size={15} />
             <input type="file" accept=".json,.ddpv,.ddpv.json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.currentTarget.value = ''; }} />
           </label>
-          <button className="icon-btn" title="Publish template" onClick={() => { setPublishForm({ name: project.name, creator: '', description: '' }); setPublishOpen(true); }}><Share2 size={15} /></button>
+          <button className="icon-btn" title={user ? 'Publish template' : 'Login to publish template'} onClick={() => { if (!user) { showToast('Login required to publish templates'); return; } setPublishForm({ name: project.name, creator: user.username, description: '' }); setPublishOpen(true); }}><Share2 size={15} /></button>
+          <UserAuth />
           <button
             className="icon-btn studio-header__panel-btn"
             onClick={() => setLeftOpen((v) => !v)}

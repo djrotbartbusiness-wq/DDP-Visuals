@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudio } from '../store';
+import { useUser } from '../userStore';
 import { audioEngine, downloadBlob, isWebCodecsSupported } from '../engine/media';
 import {
   calculateBitrate,
@@ -116,6 +117,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const project = useStudio((s) => s.project);
   const audioDuration = useStudio((s) => s.audioDuration);
   const hasAudio = useStudio((s) => s.hasAudio);
+  const user = useUser((s) => s.user);
   const audioName = useStudio((s) => s.audioName);
 
   const [settings, setSettings] = useState<ExportSettings>(() => {
@@ -156,6 +158,17 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       }));
     }
   }, [audioDuration]);
+
+  useEffect(() => {
+    if (!user) {
+      setSettings((s) => {
+        if (s.width * s.height <= 1280 * 720) return s;
+        const p = resolutionPresets(project).find(r => r.width * r.height <= 1280 * 720) || { width: 1280, height: 720 };
+        return { ...s, width: p.width, height: p.height };
+      });
+      setCustomSize(false);
+    }
+  }, [user, project]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -314,13 +327,16 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                 <div className="resolution-row">
                   {presets.map((r) => {
                     const active = !customSize && settings.width === r.width && settings.height === r.height;
+                    const locked = !user && r.width * r.height > 1280 * 720;
                     return (
                       <button
                         key={r.label}
-                        className={`resolution-btn ${active ? 'is-active' : ''}`}
-                        onClick={() => setPreset(r.width, r.height)}
+                        className={`resolution-btn ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
+                        onClick={() => { if (locked) return; setPreset(r.width, r.height); }}
+                        title={locked ? 'Login to export 1080p to 4K' : undefined}
+                        disabled={locked}
                       >
-                        <strong>{r.label}</strong>
+                        <strong>{r.label}{locked ? ' 🔒' : ''}</strong>
                         <span>{r.tag}</span>
                         <small>
                           {r.width}×{r.height}
@@ -329,10 +345,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     );
                   })}
                   <button
-                    className={`resolution-btn ${customSize ? 'is-active' : ''}`}
-                    onClick={() => setCustomSize(true)}
+                    className={`resolution-btn ${customSize ? 'is-active' : ''} ${!user ? 'is-locked' : ''}`}
+                    onClick={() => { if (!user) return; setCustomSize(true); }}
+                    disabled={!user}
+                    title={!user ? 'Login for custom/high-res export' : undefined}
                   >
-                    <strong>Custom</strong>
+                    <strong>Custom{!user ? ' 🔒' : ''}</strong>
                     <span>Free</span>
                     <small>any size</small>
                   </button>

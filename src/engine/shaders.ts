@@ -235,6 +235,7 @@ uniform float u_ringRot;
 uniform int u_count;
 uniform int u_mode;
 uniform int u_reverse;
+uniform int u_fill;
 uniform vec3 u_col1;
 uniform vec3 u_col2;
 uniform vec3 u_glowColor;
@@ -255,20 +256,16 @@ void main() {
 
   float ang = atan(p.y, p.x) + u_ringRot;
   float t = fract(ang / TAU + 1.0);
+  // Mirror around the circle for a seamless, continuous spectrum
+  float tMirror = 1.0 - abs(t * 2.0 - 1.0);
   float idxF = t * float(u_count);
   float idx = floor(idxF);
   float frac = fract(idxF);
 
-  float bandIndex = idx;
-  if (u_reverse == 1) bandIndex = float(u_count) - 1.0 - idx;
-  float band = mod(floor(bandIndex), 64.0);
-  float val = u_spectrum[int(band)];
-  if (u_mode == 1) {
-    float bidx = t * 63.0;
-    int b0 = int(floor(bidx));
-    int b1 = min(b0 + 1, 63);
-    val = mix(u_spectrum[b0], u_spectrum[b1], fract(bidx));
-  }
+  float bidx = tMirror * 63.0;
+  int wb0 = int(floor(bidx));
+  int wb1 = min(wb0 + 1, 63);
+  float val = mix(u_spectrum[wb0], u_spectrum[wb1], fract(bidx));
   val = clamp(val * u_intensity, 0.0, 1.8);
   float len = u_baseLength + val * u_maxLength;
 
@@ -276,6 +273,7 @@ void main() {
   float m = 0.5 - gap * 0.5;
   float barMask = smoothstep(m - 0.03, m + 0.03, frac) * (1.0 - smoothstep(1.0 - m - 0.03, 1.0 - m + 0.03, frac));
   if (u_mode == 1) barMask = 1.0;
+  if (u_fill == 1) barMask = 1.0;
 
   float inner = u_radius;
   float outer = u_radius + len;

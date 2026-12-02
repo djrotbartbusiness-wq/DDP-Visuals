@@ -205,7 +205,7 @@ export class VisualRenderer {
     this.programs.ring = this.makeProgram(RING_VS, RING_FS, [
       'u_center', 'u_size', 'u_rot', 'u_ndcScale', 'u_radius', 'u_maxLength', 'u_baseLength',
       'u_barFill', 'u_glow', 'u_alpha', 'u_hue', 'u_intensity', 'u_ringRot', 'u_count', 'u_mode',
-      'u_reverse', 'u_col1', 'u_col2', 'u_glowColor', 'u_spectrum',
+      'u_reverse', 'u_fill', 'u_col1', 'u_col2', 'u_glowColor', 'u_spectrum',
     ]);
     this.programs.bars = this.makeProgram(BARS_VS, BARS_FS, [
       'u_center', 'u_size', 'u_rot', 'u_ndcScale', 'u_halfSize', 'u_barGap', 'u_anchor', 'u_mirror',
@@ -670,6 +670,7 @@ export class VisualRenderer {
     gl.uniform1i(p.u.u_count, Math.max(4, Math.round(layer.barCount)));
     gl.uniform1i(p.u.u_mode, layer.mode === 'wave' ? 1 : layer.mode === 'dots' ? 2 : 0);
     gl.uniform1i(p.u.u_reverse, layer.reverse ? 1 : 0);
+    gl.uniform1i(p.u.u_fill, layer.fill ? 1 : 0);
     gl.uniform3f(p.u.u_col1, c1[0], c1[1], c1[2]);
     gl.uniform3f(p.u.u_col2, c2[0], c2[1], c2[2]);
     gl.uniform3f(p.u.u_glowColor, cg[0], cg[1], cg[2]);
