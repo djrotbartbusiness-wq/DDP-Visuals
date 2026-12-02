@@ -1217,6 +1217,19 @@ const blank = project({
   background: background(),
 });
 
+
+export function cloneProject(project: Project, overrides?: Partial<Project>): Project {
+  const p = JSON.parse(JSON.stringify(project)) as Project;
+  p.id = uid('prj');
+  p.layers = p.layers.map((l) => ({ ...l, id: uid('ly'), behaviors: (l.behaviors||[]).map((b:any)=>({ ...b, id: uid('bh') })) }));
+  if (overrides) Object.assign(p, overrides);
+  if (overrides?.layers) p.layers = overrides.layers as any;
+  return p;
+}
+
+export function templateById(id: string): Template | undefined {
+  return TEMPLATES.find((t) => t.id === id);
+}
 export const TEMPLATES: Template[] = [
   { id: 'trap-nation-classic', name: 'Trap Nation Classic', tagline: 'Clean circle logo, radial spectrum, title overlay - the classic look.', accent: '#ff3b3b', category: 'Music Visualizers', tags: ['popular', 'circular'], project: trapNationClassic },
   { id: 'trap-city', name: 'Trap Nation Spectrum', tagline: 'Fiery horizon, rainbow spectrum wings, emblem thump, bokeh drift.', accent: '#ff5a1f', category: 'EDM Visualizers', tags: ['popular', 'edm'], project: trapCity },

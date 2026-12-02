@@ -63,7 +63,8 @@ function initialProject(): Project {
   if (saved) {
     return normalizeProject({ ...saved, id: uid('prj') });
   }
-  return cloneProject(templateById('trap-city').project, {
+  const t = templateById('trap-city') ?? TEMPLATES[0];
+  return cloneProject(t.project, {
     name: 'Trap Nation Spectrum',
     templateId: 'trap-city',
   });
@@ -158,7 +159,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
 
   newBlankProject: () => {
-    const template = templateById('blank');
+    const template = templateById('blank') ?? TEMPLATES[TEMPLATES.length - 1];
     const project = cloneProject(template.project, {
       name: 'Untitled visual',
       templateId: 'blank',

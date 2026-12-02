@@ -65,18 +65,18 @@ function LiveDetectionMonitor() {
     ['Kick', levels.kick, '#ff6b6b'], ['Bass', levels.bass, '#ffa94d'], ['Snare', levels.snare, '#ffd43b'],
     ['Low', levels.low, '#69db7c'], ['Mid', levels.mid, '#4dabf7'], ['High', levels.high, '#da77f2'], ['Volume', levels.volume, '#e9ecef'],
   ];
+  const status = (label:string,v:number)=>{ if(label==='Volume') return v>0.02?'Active':'Idle'; if(['Kick','Snare'].includes(label)) return v>0.18?'Detected':v>0.06?'Active':'Idle'; return v>0.12?'Active':'Idle'; };
   return (
     <div className="detection-monitor">
       {rows.map(([label, v, color]) => (
         <div key={label} className="detection-monitor__row">
           <span>{label}</span>
           <div className="detection-monitor__bar"><i style={{ width: `${Math.round(v * 100)}%`, background: color }} /></div>
-          <em>{Math.round(v * 100)}%</em>
+          <em>{status(label,v)}</em>
         </div>
       ))}
     </div>
-  );
-}
+  );}
 
 function DetectionSettingsPanel() {
   const project = useStudio((s) => s.project);
@@ -95,13 +95,13 @@ function DetectionSettingsPanel() {
         return (
           <details key={ch} className="detection-channel">
             <summary>{ch.toUpperCase()} detection</summary>
-            <SquareSlider label="Sensitivity" min={0} max={100} step={1} value={c.sensitivity} onChange={(v)=>setCh(ch,{sensitivity:v,preset:'custom'})} format={(v)=>`${Math.round(v)}%`} />
+            <SquareSlider label="Sensitivity" min={0} max={100} step={1} value={c.sensitivity} onChange={(v)=>setCh(ch,{sensitivity:v})} format={(v)=>Math.round(v)+'%'} />
             <SquareSlider label="Threshold" min={0} max={1} step={0.01} value={c.threshold} onChange={(v)=>setCh(ch,{threshold:v})} format={(v)=>v.toFixed(2)} />
             <SquareSlider label="Attack" min={0} max={1} step={0.01} value={c.attack} onChange={(v)=>setCh(ch,{attack:v})} format={(v)=>v.toFixed(2)} />
             <SquareSlider label="Release" min={0} max={1} step={0.01} value={c.release} onChange={(v)=>setCh(ch,{release:v})} format={(v)=>v.toFixed(2)} />
             <SquareSlider label="Smoothing" min={0} max={1} step={0.01} value={c.smoothing} onChange={(v)=>setCh(ch,{smoothing:v})} format={(v)=>v.toFixed(2)} />
             <SquareSlider label="Noise gate" min={0} max={0.2} step={0.005} value={c.noiseGate} onChange={(v)=>setCh(ch,{noiseGate:v})} format={(v)=>v.toFixed(3)} />
-            <SquareSlider label="Cooldown (ms)" min={0} max={400} step={10} value={c.cooldownMs} onChange={(v)=>setCh(ch,{cooldownMs:v})} format={(v)=>`${Math.round(v)}ms`} />
+            <SquareSlider label="Cooldown (ms)" min={0} max={400} step={10} value={c.cooldownMs} onChange={(v)=>setCh(ch,{cooldownMs:v})} format={(v)=>Math.round(v)+'ms'} />
           </details>
         );
       })}
@@ -195,6 +195,8 @@ export function Inspector({ onClose }: { onClose?: () => void }) {
 
             <Divider label="Live detection" />
             <LiveDetectionMonitor />
+            <Divider label="Detection settings" />
+            <DetectionSettingsPanel />
 
             <Divider label="Canvas format" />
             <div className="preset-grid">
