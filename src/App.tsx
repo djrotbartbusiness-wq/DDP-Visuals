@@ -1,0 +1,35 @@
+import { useEffect, useState } from 'react';
+import { HomePage } from './components/HomePage';
+import { StudioPage } from './components/StudioPage';
+import { AdminPage } from './components/AdminPage';
+import { getPresenceId, sendPresence } from './api';
+
+function useHashRoute() {
+  const [hash, setHash] = useState(() => window.location.hash || '#/');
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash || '#/');
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  return hash;
+}
+
+export default function App() {
+  const hash = useHashRoute();
+  const isStudio = hash.startsWith('#/studio');
+  const isAdmin = hash.startsWith('#/admin');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [hash]);
+
+  useEffect(() => {
+    const id = getPresenceId();
+    sendPresence(id);
+    const t = window.setInterval(() => sendPresence(id), 15000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  if (isAdmin) return <AdminPage />;
+  return isStudio ? <StudioPage /> : <HomePage />;
+}
