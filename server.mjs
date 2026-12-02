@@ -106,9 +106,55 @@ app.get('/api/stats', async (_req, res) => {
   res.json({ ok: true, online: onlineById.size, totalVisitors });
 });
 
+async function checkAdminDb(username, password) {
+  if (!dbReady()) return { ok: false, reason: 'db-not-ready' };
+  const u = String(username || '').trim();
+  const p = String(password || '');
+  try {
+    const r = await q('SELECT * FROM admin LIMIT 20');
+    for (const row of r.rows) {
+      // Case 1: column named as username contains password
+      for (const [k, v] of Object.entries(row)) {
+        if (String(k).toLowerCase() === u.toLowerCase() && String(v) === p) return { ok: true };
+      }
+      // Case 2: common username/password columns
+      const uname = row.username ?? row.user ?? row.name ?? row.login;
+      const pw = row.password ?? row.pass ?? row.pwd;
+      if (uname != null && pw != null && String(uname).toLowerCase() === u.toLowerCase() && String(pw) === p) return { ok: true };
+    }
+    // Case 3: username might be a table name with password column (as described)
+    if (/^[a-zA-Z0-9_]+$/.test(u)) {
+      try {
+        const t = await q(`SELECT * FROM "${u}" LIMIT 20`);
+        for (const row of t.rows) {
+          for (const v of Object.values(row)) if (String(v) === p) return { ok: true };
+        }
+      } catch {}
+    }
+  } catch (e) {
+    return { ok: false, reason: e.message };
+  }
+  return { ok: false, reason: 'no-match' };
+}
+
 app.post('/api/admin/login', async (req, res) => {
   const { username, password } = req.body || {};
-  if (username === 'rotbart01' && password === 'rotbart01') {
+  const u = String(username || '');
+  const p = String(password || '');
+
+  // Hardcoded fallback always works
+  let allowed = (u === 'rotbart01' && p === 'rotbart01');
+
+  // Try DB if available
+  if (!allowed) {
+    const dbCheck = await checkAdminDb(u, p);
+    if (dbCheck.ok) allowed = true;
+    if (!allowed && dbCheck.reason && dbCheck.reason !== 'no-match' && dbCheck.reason !== 'db-not-ready') {
+      console.warn('[admin-login-db]', dbCheck.reason);
+    }
+  }
+
+  if (allowed) {
     const token = crypto.randomBytes(24).toString('hex');
     const data = await loadData();
     data.adminSessions = data.adminSessions || {};
