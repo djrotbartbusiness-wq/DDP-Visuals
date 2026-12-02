@@ -275,30 +275,43 @@ export class AudioEngine {
     const snSnapE = snSnap / Math.max(1, snSnapN);
     const flux = fluxSum / BANDS;
 
-    const lowTarget = clamp(lowE * 1.45);
-    const bassTarget = clamp(bassE * 1.55);
-    const midTarget = clamp(midE * 1.85);
-    const highTarget = clamp(highE * 2.1);
-    this.low += (lowTarget - this.low) * (lowTarget > this.low ? 0.7 : 0.18);
-    this.bass += (bassTarget - this.bass) * (bassTarget > this.bass ? 0.65 : 0.16);
-    this.mid += (midTarget - this.mid) * (midTarget > this.mid ? 0.7 : 0.18);
-    this.high += (highTarget - this.high) * (highTarget > this.high ? 0.6 : 0.15);
+    const det = this.det;
+    const sens = (c: any) => 0.25 + (clamp((c?.sensitivity ?? 60) / 100, 0, 1)) * 1.75;
+    const gate = (v: number, c: any) => v < (c?.noiseGate ?? 0.02) ? 0 : v;
+    const atkRel = (cur: number, target: number, c: any) => {
+      const a = 0.08 + clamp(c?.attack ?? 0.7, 0, 1) * 0.9;
+      const r = 0.04 + clamp(c?.release ?? 0.25, 0, 1) * 0.6;
+      return cur + (target - cur) * (target > cur ? a : r);
+    };
+    const smooth = (c: any) => clamp(c?.smoothing ?? 0.2, 0, 0.95);
+
+    const lowTarget = clamp(gate(lowE * 1.45 * sens(det.low), det.low));
+    const bassTarget = clamp(gate(bassE * 1.55 * sens(det.bass), det.bass));
+    const midTarget = clamp(gate(midE * 1.85 * sens(det.mid), det.mid));
+    const highTarget = clamp(gate(highE * 2.1 * sens(det.high), det.high));
+    this.low = clamp(atkRel(this.low, lowTarget, det.low) * (1 - smooth(det.low) * 0.2) + this.low * smooth(det.low) * 0.2);
+    this.bass = clamp(atkRel(this.bass, bassTarget, det.bass) * (1 - smooth(det.bass) * 0.2) + this.bass * smooth(det.bass) * 0.2);
+    this.mid = clamp(atkRel(this.mid, midTarget, det.mid) * (1 - smooth(det.mid) * 0.2) + this.mid * smooth(det.mid) * 0.2);
+    this.high = clamp(atkRel(this.high, highTarget, det.high) * (1 - smooth(det.high) * 0.2) + this.high * smooth(det.high) * 0.2);
     this.treble = this.high;
     this.volume += (volTarget - this.volume) * (volTarget > this.volume ? 0.6 : 0.12);
 
     // Kick: sub transient, reject sustained bass
-    const kickRaw = clamp(subE * 2.5);
+    const kickRaw = clamp(gate(subE * 2.5 * sens(det.kick), det.kick));
     this.kickHistory.push(kickRaw);
     if (this.kickHistory.length > 40) this.kickHistory.shift();
     const kickAvg = this.kickHistory.reduce((a, b) => a + b, 0) / this.kickHistory.length;
-    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.08 - 0.025);
-    const snareRaw = clamp((snBodyE * 0.9 + snSnapE * 1.6) * 1.1);
+    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.08 - (det.kick.threshold ?? 0.08) * 0.35);
+    const snareRaw = clamp(gate((snBodyE * 0.9 + snSnapE * 1.6) * 1.1 * sens(det.snare), det.snare));
     const bassHistAvg = this.bassHistory.length ? this.bassHistory.reduce((a,b)=>a+b,0)/this.bassHistory.length : 0;
-    const sustainedBass = bassE > bassHistAvg * 0.95 && kickTransient < 0.04;
-    let kickTargetEnv = this.kickEnv * Math.exp(-dt * 9);
-    if (!sustainedBass && kickRaw > 0.12 && kickTransient > 0.03) {
+    const sustainedBass = bassE > bassHistAvg * 0.92 && kickTransient < (det.kick.minTrigger ?? 0.05);
+    const kickCooldown = (det.kick.cooldownMs ?? 120) / 1000;
+    const elapsed = this.ctx ? this.ctx.currentTime : 0;
+    let kickTargetEnv = this.kickEnv * Math.exp(-dt * (4 + (1 - clamp(det.kick.release ?? 0.25,0,1)) * 12));
+    if (!sustainedBass && kickRaw > (det.kick.threshold ?? 0.08) && kickTransient > (det.kick.minTrigger ?? 0.05) && elapsed - this.lastKickAt > kickCooldown) {
       if (kickRaw * 0.9 + kickTransient * 2.0 > snareRaw * 0.55) {
         kickTargetEnv = Math.max(kickTargetEnv, clamp(kickRaw * 0.55 + kickTransient * 3.2 + flux * 2.0));
+        this.lastKickAt = elapsed;
       }
     }
     this.kickEnv = kickTargetEnv;
@@ -312,20 +325,21 @@ export class AudioEngine {
     this.snareHistory.push(snareRaw);
     if (this.snareHistory.length > 36) this.snareHistory.shift();
     const snareAvg = this.snareHistory.reduce((a, b) => a + b, 0) / this.snareHistory.length;
-    const snareTransient = Math.max(0, snareRaw - snareAvg * 1.1 - 0.03);
-    let snareTargetEnv = this.snareEnv * Math.exp(-dt * 8);
-    if (snareTransient > 0.035 && snareRaw > 0.12) {
+    const snareTransient = Math.max(0, snareRaw - snareAvg * 1.1 - (det.snare.threshold ?? 0.1) * 0.3);
+    const snareCooldown = (det.snare.cooldownMs ?? 110) / 1000;
+    let snareTargetEnv = this.snareEnv * Math.exp(-dt * (4 + (1 - clamp(det.snare.release ?? 0.25,0,1)) * 10));
+    if (snareTransient > (det.snare.minTrigger ?? 0.05) && snareRaw > (det.snare.threshold ?? 0.1) && elapsed - this.lastSnareAt > snareCooldown) {
       const snareScore = snareTransient * 2.4 + snareRaw * 0.6 + highE * 0.4;
       const kickScore = kickRaw * 0.7 + kickTransient * 2.0;
-      if (snareScore > kickScore * 0.75 && highE > 0.05) {
+      if (snareScore > kickScore * 0.75 && highE > 0.04) {
         snareTargetEnv = Math.max(snareTargetEnv, clamp(snareScore));
+        this.lastSnareAt = elapsed;
       }
     }
     this.snareEnv = snareTargetEnv;
     this.snare = clamp(this.snareEnv);
 
     // Beat
-    const elapsed = this.ctx ? this.ctx.currentTime : 0;
     const beatAvg = this.bassHistory.length ? this.bassHistory.reduce((a,b)=>a+b,0)/this.bassHistory.length : 0;
     if (this.bass > beatAvg * 1.15 + 0.05 && this.bass > 0.14 && elapsed - this.lastBeatAt > 0.19) {
       this.lastBeatAt = elapsed;

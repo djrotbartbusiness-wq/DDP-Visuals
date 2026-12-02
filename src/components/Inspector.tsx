@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Copy,
   Eye,
@@ -23,7 +23,7 @@ import type {
   SpectrumRingLayer,
   TextLayer,
 } from '../types';
-import { behaviorSourceLabel, behaviorTargetLabel, layerTypeLabel } from '../layers';
+import { behaviorSourceLabel, behaviorTargetLabel, layerTypeLabel, applyDetectionPreset, defaultDetectionSettings } from '../layers';
 import { audioEngine, fileToImage } from '../engine/media';
 import {
   ColorField,
@@ -74,6 +74,37 @@ function LiveDetectionMonitor() {
           <em>{Math.round(v * 100)}%</em>
         </div>
       ))}
+    </div>
+  );
+}
+
+function DetectionSettingsPanel() {
+  const project = useStudio((s) => s.project);
+  const updateDetection = useStudio((s) => s.updateDetection);
+  const det = project.detection ?? defaultDetectionSettings();
+  const channels = ['kick','bass','snare','low','mid','high'] as const;
+  const setPreset = (preset: any) => updateDetection(applyDetectionPreset(det, preset as any));
+  const setCh = (ch: typeof channels[number], patch: any) => updateDetection({ [ch]: { ...(det as any)[ch], ...patch } } as any);
+  return (
+    <div className="detection-settings">
+      <SelectField label="Sensitivity preset" value={det.preset} options={[
+        {value:'very-low',label:'Very Low'},{value:'low',label:'Low'},{value:'normal',label:'Normal'},{value:'high',label:'High'},{value:'very-high',label:'Very High'},{value:'ultra',label:'Ultra Sensitive'},{value:'custom',label:'Custom'}
+      ]} onChange={setPreset} />
+      {channels.map((ch) => {
+        const c = (det as any)[ch];
+        return (
+          <details key={ch} className="detection-channel">
+            <summary>{ch.toUpperCase()} detection</summary>
+            <SquareSlider label="Sensitivity" min={0} max={100} step={1} value={c.sensitivity} onChange={(v)=>setCh(ch,{sensitivity:v,preset:'custom'})} format={(v)=>`${Math.round(v)}%`} />
+            <SquareSlider label="Threshold" min={0} max={1} step={0.01} value={c.threshold} onChange={(v)=>setCh(ch,{threshold:v})} format={(v)=>v.toFixed(2)} />
+            <SquareSlider label="Attack" min={0} max={1} step={0.01} value={c.attack} onChange={(v)=>setCh(ch,{attack:v})} format={(v)=>v.toFixed(2)} />
+            <SquareSlider label="Release" min={0} max={1} step={0.01} value={c.release} onChange={(v)=>setCh(ch,{release:v})} format={(v)=>v.toFixed(2)} />
+            <SquareSlider label="Smoothing" min={0} max={1} step={0.01} value={c.smoothing} onChange={(v)=>setCh(ch,{smoothing:v})} format={(v)=>v.toFixed(2)} />
+            <SquareSlider label="Noise gate" min={0} max={0.2} step={0.005} value={c.noiseGate} onChange={(v)=>setCh(ch,{noiseGate:v})} format={(v)=>v.toFixed(3)} />
+            <SquareSlider label="Cooldown (ms)" min={0} max={400} step={10} value={c.cooldownMs} onChange={(v)=>setCh(ch,{cooldownMs:v})} format={(v)=>`${Math.round(v)}ms`} />
+          </details>
+        );
+      })}
     </div>
   );
 }

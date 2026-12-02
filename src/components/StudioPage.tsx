@@ -52,8 +52,12 @@ export function StudioPage() {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    document.title = `${project.name} — DD PROD VISUALS`;
+    document.title = `${project.name} - DD PROD VISUALS`;
   }, [project.name]);
+
+  useEffect(() => {
+    if (project.detection) audioEngine.setDetection(project.detection);
+  }, [project.detection]);
 
   useEffect(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
