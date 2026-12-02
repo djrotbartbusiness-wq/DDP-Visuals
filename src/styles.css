@@ -3710,3 +3710,17 @@ canvas {
 .resolution-btn.is-locked { opacity: .45; cursor: not-allowed; }
 .user-auth { display: flex; align-items: center; gap: 6px; }
 .user-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #cfd6df; padding: 4px 8px; border: 1px solid rgba(255,255,255,.08); border-radius: 999px; }
+
+.login-popover {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 3000;
+  width: 260px; padding: 14px; border-radius: 12px;
+  background: #121318; border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 16px 40px rgba(0,0,0,.55);
+}
+.login-popover__title { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #dce3ec; margin-bottom: 10px; }
+.login-popover__error { font-size: 12px; color: #ffb4b4; background: rgba(255,80,80,.1); border: 1px solid rgba(255,80,80,.25); padding: 8px; border-radius: 8px; margin-bottom: 8px; }
+.login-popover__form { display: flex; flex-direction: column; gap: 8px; }
+.login-popover__form input { width: 100%; background: #0b0c10; color: #fff; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 13px; }
+.login-popover__form input:focus { outline: 2px solid rgba(125,211,252,.35); border-color: rgba(125,211,252,.4); }
+.login-popover__form .btn { width: 100%; justify-content: center; }
+@media (max-width: 700px) { .login-popover { right: -40px; width: 240px; } }

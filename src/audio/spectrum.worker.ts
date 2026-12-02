@@ -93,12 +93,12 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
   const spectrum = new Float32Array(frames * BANDS);
   const bass = new Float32Array(frames);
   const kick = new Float32Array(frames);
+  const kickRawArr = new Float32Array(frames);
   const mid = new Float32Array(frames);
   const treble = new Float32Array(frames);
   const volume = new Float32Array(frames);
   const beat = new Float32Array(frames);
   const smoothed = new Float32Array(BANDS);
-  const centroid = new Float32Array(BANDS);
 
   for (let f = 0; f < frames; f++) {
     const offset = Math.round((f / fps) * sampleRate);
@@ -128,7 +128,6 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
       const shaped = Math.pow(raw, 1.15);
       const prev = smoothed[b];
       smoothed[b] = prev + (shaped - prev) * (shaped > prev ? 0.72 : 0.2);
-      centroid[b] = smoothed[b];
       const v = smoothed[b];
       spectrum[f * BANDS + b] = v;
       if (b < 9) {
@@ -147,6 +146,10 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
     mid[f] = clamp((midSum / Math.max(1, midN)) * 1.8);
     treble[f] = clamp((trebleSum / Math.max(1, trebleN)) * 2.1);
 
+    let kickSum = 0;
+    for (let b = 0; b < 5; b++) kickSum += spectrum[f * BANDS + b];
+    kickRawArr[f] = clamp((kickSum / 5) * 2.4);
+
     let rms = 0;
     for (let i = 0; i < 1024; i++) {
       const s = mono[offset + i * 2] ?? 0;
@@ -160,6 +163,21 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
     }
   }
 
+  // Kick envelope: transient-sensitive low-end pump
+  let kickEnv = 0;
+  for (let f = 0; f < frames; f++) {
+    const from = Math.max(0, f - 40);
+    let avg = 0;
+    for (let k = from; k < f; k++) avg += kickRawArr[k];
+    avg /= Math.max(1, f - from);
+    const kickTransient = Math.max(0, kickRawArr[f] - avg * 1.05 - 0.02);
+    const kickTarget = clamp(kickRawArr[f] * 0.75 + kickTransient * 2.8);
+    const up = 0.95;
+    const down = Math.exp(-10 / fps); // punchy decay
+    kickEnv = kickTarget > kickEnv ? kickEnv + (kickTarget - kickEnv) * up : kickEnv * down;
+    kick[f] = clamp(kickEnv);
+  }
+
   // beat detection over the whole analysis, using a rolling bass average
   let lastBeat = -10;
   for (let f = 0; f < frames; f++) {
@@ -171,10 +189,8 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
     if (bass[f] > avg * 1.22 + 0.055 && bass[f] > 0.14 && f - lastBeat > cooldown) {
       lastBeat = f;
       beat[f] = 1;
-      kick[f] = 1;
     } else {
       beat[f] = (beat[f - 1] ?? 0) * Math.exp(-5.2 / fps);
-      kick[f] = (kick[f - 1] ?? 0) * Math.exp(-8.5 / fps);
     }
   }
 

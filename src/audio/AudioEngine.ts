@@ -27,11 +27,13 @@ export class AudioEngine {
   private smoothed = new Float32Array(BANDS);
   private bass = 0;
   private kick = 0;
+  private kickEnv = 0;
   private mid = 0;
   private treble = 0;
   private volume = 0;
   private beat = 0;
   private beatHistory: number[] = [];
+  private kickHistory: number[] = [];
   private lastBeatAt = -1;
   private lastFrame: AudioFrameData | null = null;
   private offset = 0;
@@ -209,7 +211,9 @@ export class AudioEngine {
     this.volume = 0;
     this.beat = 0;
     this.kick = 0;
+    this.kickEnv = 0;
     this.beatHistory = [];
+    this.kickHistory = [];
   }
 
   /** Read realtime analysis; falls back to musical idle motion when no track is loaded. */
@@ -280,6 +284,19 @@ export class AudioEngine {
     this.treble += (trebleTarget - this.treble) * (trebleTarget > this.treble ? 0.6 : 0.15);
     this.volume += (volTarget - this.volume) * (volTarget > this.volume ? 0.6 : 0.12);
 
+    // Kick: focus on very low bands (sub/kick) for punchy pump reactions
+    let kickSum = 0;
+    let kickN = 0;
+    for (let b = 0; b < 5; b++) { kickSum += this.spectrum[b]; kickN++; }
+    const kickRaw = clamp((kickSum / Math.max(1, kickN)) * 2.4);
+    this.kickHistory.push(kickRaw);
+    if (this.kickHistory.length > 40) this.kickHistory.shift();
+    const kickAvg = this.kickHistory.reduce((a, b) => a + b, 0) / this.kickHistory.length;
+    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.05 - 0.02);
+    const kickTarget = clamp(kickRaw * 0.75 + kickTransient * 2.8);
+    this.kickEnv += (kickTarget - this.kickEnv) * (kickTarget > this.kickEnv ? 0.95 : 0.28);
+    this.kick = clamp(this.kickEnv);
+
     this.beatHistory.push(this.bass);
     if (this.beatHistory.length > 36) this.beatHistory.shift();
     const avg = this.beatHistory.reduce((a, b) => a + b, 0) / this.beatHistory.length;
@@ -287,10 +304,8 @@ export class AudioEngine {
     if (this.bass > avg * 1.22 + 0.055 && this.bass > 0.14 && elapsed - this.lastBeatAt > 0.19) {
       this.lastBeatAt = elapsed;
       this.beat = 1;
-      this.kick = 1;
     } else {
       this.beat *= Math.exp(-dt * 5.2);
-      this.kick *= Math.exp(-dt * 8.5);
     }
 
     const frame: AudioFrameData = {

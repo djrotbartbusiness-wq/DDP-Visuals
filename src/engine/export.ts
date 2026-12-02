@@ -62,9 +62,10 @@ function even(n: number) {
 export function calculateBitrate(settings: Pick<ExportSettings, 'width' | 'height' | 'fps' | 'quality'>) {
   const pixels = settings.width * settings.height;
   const q = Math.max(0, Math.min(100, settings.quality)) / 100;
-  const bpp = 0.042 + q * 0.115;
+  // Tuned for better compression while preserving visual quality
+  const bpp = 0.036 + q * 0.104;
   const bitrate = pixels * settings.fps * bpp;
-  return Math.round(Math.max(1_200_000, Math.min(90_000_000, bitrate)));
+  return Math.round(Math.max(1_200_000, Math.min(80_000_000, bitrate)));
 }
 
 export function audioBitrateFor(quality: number) {
@@ -149,11 +150,13 @@ async function pickCodecs(
           bitrate,
           framerate: settings.fps,
           avc: { format: 'avc' },
+          ...( { bitrateMode: 'variable' } as any ),
         };
         const variants: VideoEncoderConfig[] = [
-          { ...base, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' },
+          { ...base, hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' },
           { ...base, hardwareAcceleration: 'prefer-hardware' },
-          { ...base, latencyMode: 'quality' },
+          { ...base, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' },
+          { ...base, latencyMode: 'realtime' },
           { ...base },
           { ...base, hardwareAcceleration: 'prefer-software' },
         ];
@@ -206,11 +209,14 @@ async function pickCodecs(
           height,
           bitrate,
           framerate: settings.fps,
+          ...( { bitrateMode: 'variable' } as any ),
         };
         const variants: VideoEncoderConfig[] = [
-          { ...base, latencyMode: 'quality' },
-          { ...base },
+          { ...base, hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' },
           { ...base, hardwareAcceleration: 'prefer-hardware' },
+          { ...base, latencyMode: 'realtime' },
+          { ...base },
+          { ...base, latencyMode: 'quality' },
         ];
         for (const cfg of variants) {
           const supported = await videoSupported(cfg);
@@ -475,7 +481,7 @@ export async function exportVisualizer(options: ExportOptions): Promise<ExportRe
       videoEncoder.encode(vf, { keyFrame: i % keyInterval === 0 });
       vf.close();
 
-      await waitForQueue(videoEncoder, 12);
+      await waitForQueue(videoEncoder, 24);
 
       const now = performance.now();
       if (now - lastReport > 90 || i === totalFrames - 1) {
@@ -662,6 +668,7 @@ export async function exportRealtime(options: ExportOptions): Promise<ExportResu
     for (let i = 0; i < timeData.length; i++) rms += timeData[i] * timeData[i];
     rms = Math.sqrt(rms / timeData.length);
     let bass = 0;
+    let kickSum = 0;
     let mid = 0;
     let treble = 0;
     for (let b = 0; b < 64; b++) {
@@ -669,15 +676,17 @@ export async function exportRealtime(options: ExportOptions): Promise<ExportResu
       let peak = 0;
       for (let i = i0; i < i1; i++) peak = Math.max(peak, freq[i]);
       spectrum[b] = Math.pow(peak / 255, 1.18);
+      if (b < 5) kickSum += spectrum[b] / 5;
       if (b < 9) bass += spectrum[b] / 9;
       else if (b < 28) mid += spectrum[b] / 19;
       else if (b < 50) treble += spectrum[b] / 22;
     }
+    const kickVal = Math.min(1, kickSum * 2.4);
     return {
       time,
       spectrum,
       bass: Math.min(1, bass * 1.6),
-      kick: Math.min(1, bass * 1.2),
+      kick: kickVal,
       mid: Math.min(1, mid * 1.9),
       treble: Math.min(1, treble * 2.1),
       volume: Math.min(1, rms * 8),

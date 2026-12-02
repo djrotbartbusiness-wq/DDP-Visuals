@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogIn, LogOut, User, FolderOpen, Save, Trash2 } from 'lucide-react';
 import { useUser } from '../userStore';
 import { deleteUserProject, getUserProject, listUserProjects, saveUserProject } from '../api';
@@ -10,17 +10,16 @@ export function UserAuth() {
   const loading = useUser(s => s.loading);
   const error = useUser(s => s.error);
   const login = useUser(s => s.login);
-  const register = useUser(s => s.register);
   const logout = useUser(s => s.logout);
   const clearError = useUser(s => s.clearError);
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projects, setProjects] = useState<Array<{ id: string; name: string; updatedAt: number; thumbnail: string | null }>>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   const refreshProjects = async () => {
     try { const r = await listUserProjects(); setProjects(r.projects || []); } catch {}
@@ -28,14 +27,24 @@ export function UserAuth() {
 
   useEffect(() => { if (projectsOpen && user) void refreshProjects(); }, [projectsOpen, user]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mousedown', onDown); };
+  }, [open]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg('');
     try {
-      if (mode === 'login') await login(username.trim(), password);
-      else await register(username.trim(), password);
+      await login(username.trim(), password);
       setOpen(false); setUsername(''); setPassword('');
-    } catch (e: any) { setMsg(e?.message || 'Failed'); }
+    } catch (e: any) { setMsg(e?.message || 'Login failed'); }
   };
 
   const saveCurrent = async () => {
@@ -79,24 +88,19 @@ export function UserAuth() {
           <button className="icon-btn" onClick={() => void logout()} title="Logout"><LogOut size={14} /></button>
         </div>
       ) : (
-        <button className="btn btn--ghost btn--sm" onClick={() => { clearError(); setMsg(''); setOpen(true); }}><LogIn size={14} /> Login</button>
-      )}
-
-      {open && !user && (
-        <div className="modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="modal-card" onClick={e => e.stopPropagation()}>
-            <h2>{mode === 'login' ? 'Login' : 'Create Account'}</h2>
-            <p className="modal-sub">Login to publish templates, save project history, and reopen your projects.</p>
-            {(msg || error) && <div className="admin-error">{msg || error}</div>}
-            <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <label className="field"><span>Username</span><input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" /></label>
-              <label className="field"><span>Password</span><input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
-              <div className="modal-actions">
-                <button type="button" className="btn btn--ghost" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMsg(''); clearError(); }}>{mode === 'login' ? 'Create account' : 'Have an account? Login'}</button>
-                <button className="btn" type="submit" disabled={loading}>{loading ? '...' : mode === 'login' ? 'Login' : 'Register'}</button>
-              </div>
-            </form>
-          </div>
+        <div className="user-auth" ref={wrapRef} style={{ position: 'relative' }}>
+          <button className="btn btn--ghost btn--sm" onClick={() => { clearError(); setMsg(''); setOpen(v => !v); }}><LogIn size={14} /> Login</button>
+          {open && (
+            <div className="login-popover">
+              <div className="login-popover__title">Login</div>
+              {(msg || error) && <div className="login-popover__error">{msg || error}</div>}
+              <form onSubmit={submit} className="login-popover__form">
+                <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" autoComplete="username" autoFocus />
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" />
+                <button className="btn btn--sm" type="submit" disabled={loading}>{loading ? '...' : 'Login'}</button>
+              </form>
+            </div>
+          )}
         </div>
       )}
 
