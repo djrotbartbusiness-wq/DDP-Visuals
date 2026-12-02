@@ -1,5 +1,6 @@
-import type { AudioFrameData } from '../types';
+import type { AudioFrameData, DetectionSettings } from '../types';
 import { syntheticFrame } from './synth';
+import { defaultDetectionSettings } from '../layers';
 
 const BANDS = 64;
 const MIN_DB = -88;
@@ -25,15 +26,24 @@ export class AudioEngine {
   private binRanges: Array<[number, number]> = [];
   private spectrum = new Float32Array(BANDS);
   private smoothed = new Float32Array(BANDS);
-  private bass = 0;
   private kick = 0;
-  private kickEnv = 0;
+  private bass = 0;
+  private snare = 0;
+  private low = 0;
   private mid = 0;
+  private high = 0;
   private treble = 0;
   private volume = 0;
   private beat = 0;
-  private beatHistory: number[] = [];
+  private kickEnv = 0;
+  private snareEnv = 0;
   private kickHistory: number[] = [];
+  private bassHistory: number[] = [];
+  private snareHistory: number[] = [];
+  private prevSpectrum = new Float32Array(BANDS);
+  private det: DetectionSettings = defaultDetectionSettings();
+  private lastKickAt = -99;
+  private lastSnareAt = -99;
   private lastBeatAt = -1;
   private lastFrame: AudioFrameData | null = null;
   private offset = 0;
@@ -45,6 +55,8 @@ export class AudioEngine {
   private endedGuard = false;
   onEnded: (() => void) | null = null;
   onState: (() => void) | null = null;
+
+  setDetection(det: DetectionSettings) { this.det = det; }
 
   async ensureContext(): Promise<AudioContext> {
     if (!this.ctx) {
@@ -205,15 +217,10 @@ export class AudioEngine {
   private resetFrame() {
     this.spectrum.fill(0);
     this.smoothed.fill(0);
-    this.bass = 0;
-    this.mid = 0;
-    this.treble = 0;
-    this.volume = 0;
-    this.beat = 0;
-    this.kick = 0;
-    this.kickEnv = 0;
-    this.beatHistory = [];
-    this.kickHistory = [];
+    this.prevSpectrum.fill(0);
+    this.kick = 0; this.bass = 0; this.snare = 0; this.low = 0; this.mid = 0; this.high = 0; this.treble = 0; this.volume = 0; this.beat = 0;
+    this.kickEnv = 0; this.snareEnv = 0;
+    this.kickHistory = []; this.bassHistory = []; this.snareHistory = [];
   }
 
   /** Read realtime analysis; falls back to musical idle motion when no track is loaded. */
@@ -222,14 +229,8 @@ export class AudioEngine {
     if (!this.playing || !this.analyser) {
       return (
         this.lastFrame ?? {
-          time,
-          spectrum: new Float32Array(BANDS),
-          bass: 0,
-          kick: 0,
-          mid: 0,
-          treble: 0,
-          volume: 0,
-          beat: 0,
+          time, spectrum: new Float32Array(BANDS),
+          kick: 0, bass: 0, snare: 0, low: 0, mid: 0, high: 0, treble: 0, volume: 0, beat: 0,
         }
       );
     }
@@ -246,62 +247,87 @@ export class AudioEngine {
     const rms = Math.sqrt(sum / this.timeData.length);
     const volTarget = clamp((rms - 0.004) * 8);
 
-    let bassSum = 0;
-    let midSum = 0;
-    let trebleSum = 0;
-    let bassN = 0;
-    let midN = 0;
-    let trebleN = 0;
-
+    let subSum = 0, bassSum = 0, lowSum = 0, midSum = 0, highSum = 0, snBody = 0, snSnap = 0;
+    let subN = 0, bassN = 0, lowN = 0, midN = 0, highN = 0, snBodyN = 0, snSnapN = 0;
+    let fluxSum = 0;
     for (let b = 0; b < BANDS; b++) {
       const [i0, i1] = this.binRanges[b];
       let peak = 0;
       for (let i = i0; i < i1; i++) peak = Math.max(peak, this.freq[i]);
       const value = Math.pow(peak / 255, 1.18);
       const prev = this.smoothed[b];
-      const target = value;
-      const attack = 0.72;
-      const release = 0.18;
-      this.smoothed[b] = prev + (target - prev) * (target > prev ? attack : release);
-      this.spectrum[b] = this.smoothed[b];
-      if (b < 9) {
-        bassSum += this.spectrum[b];
-        bassN++;
-      } else if (b < 28) {
-        midSum += this.spectrum[b];
-        midN++;
-      } else if (b < 50) {
-        trebleSum += this.spectrum[b];
-        trebleN++;
-      }
+      this.smoothed[b] = prev + (value - prev) * (value > prev ? 0.72 : 0.18);
+      const v = this.spectrum[b] = this.smoothed[b];
+      fluxSum += Math.max(0, v - this.prevSpectrum[b]);
+      this.prevSpectrum[b] = v;
+      if (b < 4) { subSum += v; subN++; }
+      if (b >= 3 && b < 10) { bassSum += v; bassN++; }
+      if (b < 10) { lowSum += v; lowN++; }
+      if (b >= 10 && b < 28) { midSum += v; midN++; snBody += v; snBodyN++; }
+      if (b >= 28) { highSum += v; highN++; snSnap += v; snSnapN++; }
     }
+    const subE = subSum / Math.max(1, subN);
+    const bassE = bassSum / Math.max(1, bassN);
+    const lowE = lowSum / Math.max(1, lowN);
+    const midE = midSum / Math.max(1, midN);
+    const highE = highSum / Math.max(1, highN);
+    const snBodyE = snBody / Math.max(1, snBodyN);
+    const snSnapE = snSnap / Math.max(1, snSnapN);
+    const flux = fluxSum / BANDS;
 
-    const bassTarget = clamp((bassSum / Math.max(1, bassN)) * 1.6);
-    const midTarget = clamp((midSum / Math.max(1, midN)) * 1.9);
-    const trebleTarget = clamp((trebleSum / Math.max(1, trebleN)) * 2.1);
-    this.bass += (bassTarget - this.bass) * (bassTarget > this.bass ? 0.85 : 0.22);
+    const lowTarget = clamp(lowE * 1.45);
+    const bassTarget = clamp(bassE * 1.55);
+    const midTarget = clamp(midE * 1.85);
+    const highTarget = clamp(highE * 2.1);
+    this.low += (lowTarget - this.low) * (lowTarget > this.low ? 0.7 : 0.18);
+    this.bass += (bassTarget - this.bass) * (bassTarget > this.bass ? 0.65 : 0.16);
     this.mid += (midTarget - this.mid) * (midTarget > this.mid ? 0.7 : 0.18);
-    this.treble += (trebleTarget - this.treble) * (trebleTarget > this.treble ? 0.6 : 0.15);
+    this.high += (highTarget - this.high) * (highTarget > this.high ? 0.6 : 0.15);
+    this.treble = this.high;
     this.volume += (volTarget - this.volume) * (volTarget > this.volume ? 0.6 : 0.12);
 
-    // Kick: focus on very low bands (sub/kick) for punchy pump reactions
-    let kickSum = 0;
-    let kickN = 0;
-    for (let b = 0; b < 5; b++) { kickSum += this.spectrum[b]; kickN++; }
-    const kickRaw = clamp((kickSum / Math.max(1, kickN)) * 2.4);
+    // Kick: sub transient, reject sustained bass
+    const kickRaw = clamp(subE * 2.5);
     this.kickHistory.push(kickRaw);
     if (this.kickHistory.length > 40) this.kickHistory.shift();
     const kickAvg = this.kickHistory.reduce((a, b) => a + b, 0) / this.kickHistory.length;
-    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.05 - 0.02);
-    const kickTarget = clamp(kickRaw * 0.75 + kickTransient * 2.8);
-    this.kickEnv += (kickTarget - this.kickEnv) * (kickTarget > this.kickEnv ? 0.95 : 0.28);
+    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.08 - 0.025);
+    const snareRaw = clamp((snBodyE * 0.9 + snSnapE * 1.6) * 1.1);
+    const bassHistAvg = this.bassHistory.length ? this.bassHistory.reduce((a,b)=>a+b,0)/this.bassHistory.length : 0;
+    const sustainedBass = bassE > bassHistAvg * 0.95 && kickTransient < 0.04;
+    let kickTargetEnv = this.kickEnv * Math.exp(-dt * 9);
+    if (!sustainedBass && kickRaw > 0.12 && kickTransient > 0.03) {
+      if (kickRaw * 0.9 + kickTransient * 2.0 > snareRaw * 0.55) {
+        kickTargetEnv = Math.max(kickTargetEnv, clamp(kickRaw * 0.55 + kickTransient * 3.2 + flux * 2.0));
+      }
+    }
+    this.kickEnv = kickTargetEnv;
     this.kick = clamp(this.kickEnv);
 
-    this.beatHistory.push(this.bass);
-    if (this.beatHistory.length > 36) this.beatHistory.shift();
-    const avg = this.beatHistory.reduce((a, b) => a + b, 0) / this.beatHistory.length;
+    // Bass history for sustained-bass rejection
+    this.bassHistory.push(bassE);
+    if (this.bassHistory.length > 40) this.bassHistory.shift();
+
+    // Snare: body+snap transient, reject pure kick
+    this.snareHistory.push(snareRaw);
+    if (this.snareHistory.length > 36) this.snareHistory.shift();
+    const snareAvg = this.snareHistory.reduce((a, b) => a + b, 0) / this.snareHistory.length;
+    const snareTransient = Math.max(0, snareRaw - snareAvg * 1.1 - 0.03);
+    let snareTargetEnv = this.snareEnv * Math.exp(-dt * 8);
+    if (snareTransient > 0.035 && snareRaw > 0.12) {
+      const snareScore = snareTransient * 2.4 + snareRaw * 0.6 + highE * 0.4;
+      const kickScore = kickRaw * 0.7 + kickTransient * 2.0;
+      if (snareScore > kickScore * 0.75 && highE > 0.05) {
+        snareTargetEnv = Math.max(snareTargetEnv, clamp(snareScore));
+      }
+    }
+    this.snareEnv = snareTargetEnv;
+    this.snare = clamp(this.snareEnv);
+
+    // Beat
     const elapsed = this.ctx ? this.ctx.currentTime : 0;
-    if (this.bass > avg * 1.22 + 0.055 && this.bass > 0.14 && elapsed - this.lastBeatAt > 0.19) {
+    const beatAvg = this.bassHistory.length ? this.bassHistory.reduce((a,b)=>a+b,0)/this.bassHistory.length : 0;
+    if (this.bass > beatAvg * 1.15 + 0.05 && this.bass > 0.14 && elapsed - this.lastBeatAt > 0.19) {
       this.lastBeatAt = elapsed;
       this.beat = 1;
     } else {
@@ -311,9 +337,12 @@ export class AudioEngine {
     const frame: AudioFrameData = {
       time,
       spectrum: this.spectrum.slice(),
-      bass: clamp(this.bass),
       kick: clamp(this.kick),
+      bass: clamp(this.bass),
+      snare: clamp(this.snare),
+      low: clamp(this.low),
       mid: clamp(this.mid),
+      high: clamp(this.high),
       treble: clamp(this.treble),
       volume: clamp(this.volume),
       beat: clamp(this.beat),

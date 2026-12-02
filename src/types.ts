@@ -1,8 +1,10 @@
 export type BehaviorSource =
-  | 'bass'
   | 'kick'
+  | 'bass'
+  | 'snare'
+  | 'low'
   | 'mid'
-  | 'treble'
+  | 'high'
   | 'volume'
   | 'beat'
   | 'band';
@@ -164,6 +166,29 @@ export interface CameraShake {
   smoothing: number; // 0..1
 }
 
+export interface DetectionChannelConfig {
+  sensitivity: number; // 0..100
+  threshold: number; // 0..1
+  attack: number; // 0..1
+  release: number; // 0..1
+  smoothing: number; // 0..1
+  noiseGate: number; // 0..1
+  minTrigger: number; // 0..1
+  cooldownMs: number;
+}
+
+export type DetectionPreset = 'very-low' | 'low' | 'normal' | 'high' | 'very-high' | 'ultra' | 'custom';
+
+export interface DetectionSettings {
+  preset: DetectionPreset;
+  kick: DetectionChannelConfig;
+  bass: DetectionChannelConfig;
+  snare: DetectionChannelConfig;
+  low: DetectionChannelConfig;
+  mid: DetectionChannelConfig;
+  high: DetectionChannelConfig;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -174,6 +199,7 @@ export interface Project {
   layers: Layer[];
   watermark: boolean;
   cameraShake: CameraShake;
+  detection?: DetectionSettings;
 }
 
 export interface Template {
@@ -181,6 +207,8 @@ export interface Template {
   name: string;
   tagline: string;
   accent: string;
+  category?: string;
+  tags?: string[];
   project: Project;
 }
 
@@ -201,9 +229,12 @@ export interface ExportSettings {
 export interface AudioFrameData {
   time: number;
   spectrum: Float32Array;
-  bass: number;
   kick: number;
+  bass: number;
+  snare: number;
+  low: number;
   mid: number;
+  high: number;
   treble: number;
   volume: number;
   beat: number;
@@ -213,9 +244,12 @@ export interface AudioAnalysis {
   fps: number;
   frames: number;
   spectrum: Float32Array; // frames * 64
-  bass: Float32Array;
   kick: Float32Array;
+  bass: Float32Array;
+  snare: Float32Array;
+  low: Float32Array;
   mid: Float32Array;
+  high: Float32Array;
   treble: Float32Array;
   volume: Float32Array;
   beat: Float32Array;

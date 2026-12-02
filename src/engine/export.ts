@@ -462,9 +462,12 @@ export async function exportVisualizer(options: ExportOptions): Promise<ExportRe
         frame = {
           time,
           spectrum: reusedSpectrum,
-          bass: analysis.bass[bi] ?? 0,
           kick: analysis.kick[bi] ?? 0,
+          bass: analysis.bass[bi] ?? 0,
+          snare: analysis.snare[bi] ?? 0,
+          low: analysis.low[bi] ?? 0,
           mid: analysis.mid[bi] ?? 0,
+          high: analysis.high[bi] ?? 0,
           treble: analysis.treble[bi] ?? 0,
           volume: analysis.volume[bi] ?? 0,
           beat: analysis.beat[bi] ?? 0,
@@ -682,15 +685,22 @@ export async function exportRealtime(options: ExportOptions): Promise<ExportResu
       else if (b < 50) treble += spectrum[b] / 22;
     }
     const kickVal = Math.min(1, kickSum * 2.4);
+    const bassVal = Math.min(1, bass * 1.6);
+    const midVal = Math.min(1, mid * 1.9);
+    const highVal = Math.min(1, treble * 2.1);
+    const snareVal = Math.min(1, midVal * 0.6 + highVal * 0.5);
     return {
       time,
       spectrum,
-      bass: Math.min(1, bass * 1.6),
       kick: kickVal,
-      mid: Math.min(1, mid * 1.9),
-      treble: Math.min(1, treble * 2.1),
+      bass: bassVal,
+      snare: snareVal,
+      low: Math.min(1, bassVal * 0.8 + kickVal * 0.4),
+      mid: midVal,
+      high: highVal,
+      treble: highVal,
       volume: Math.min(1, rms * 8),
-      beat: Math.min(1, bass * 1.4),
+      beat: Math.min(1, bassVal * 0.9),
     };
   };
 

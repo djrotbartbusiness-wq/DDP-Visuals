@@ -16,7 +16,7 @@ export function syntheticFrame(time: number, bpm = 140): AudioFrameData {
   const kickPhase = beatPos - Math.floor(beatPos);
   const kick = Math.exp(-kickPhase * 7.5);
   const snareStep = Math.floor(beatPos) % 4;
-  const snare = snareStep === 1 || snareStep === 3 ? Math.exp(-kickPhase * 17) : 0;
+  const snareHit = snareStep === 1 || snareStep === 3 ? Math.exp(-kickPhase * 17) : 0;
   const hatPhase = beatPos * 2 - Math.floor(beatPos * 2);
   const hat = Math.exp(-hatPhase * 24);
   const sixteenth = beatPos * 4 - Math.floor(beatPos * 4);
@@ -24,37 +24,41 @@ export function syntheticFrame(time: number, bpm = 140): AudioFrameData {
 
   const spectrum = new Float32Array(64);
   for (let i = 0; i < 64; i++) {
-    const low = Math.exp(-i / 6.5);
-    const mid = Math.exp(-((i - 21) ** 2) / 95);
-    const high = i > 30 ? Math.min(1, (i - 30) / 26) : 0;
+    const lowBand = Math.exp(-i / 6.5);
+    const midBand = Math.exp(-((i - 21) ** 2) / 95);
+    const highBand = i > 30 ? Math.min(1, (i - 30) / 26) : 0;
     const shimmer = hash(i + Math.floor(time * 6) * 71) * 0.12;
     const air = i > 44 ? hash(i * 3.1 + Math.floor(beatPos * 8)) * 0.22 * (0.4 + hat) : 0;
     const v =
       0.035 +
-      kick * low * 1.05 +
-      snare * mid * 0.8 +
-      hat * high * 0.55 +
-      tick * high * 0.16 +
+      kick * lowBand * 1.05 +
+      snareHit * midBand * 0.8 +
+      hat * highBand * 0.55 +
+      tick * highBand * 0.16 +
       shimmer * 0.45 +
       air;
     const wobble = 0.9 + 0.1 * Math.sin(time * 1.7 + i * 0.21);
     spectrum[i] = Math.max(0, Math.min(1, v * wobble));
   }
 
-  const bass = Math.min(1, kick * 0.85 + 0.12);
-  const mid = Math.min(1, snare * 0.65 + 0.16 + hat * 0.08);
-  const treble = Math.min(1, hat * 0.7 + tick * 0.16 + 0.05);
-  const volume = Math.min(1, 0.28 + kick * 0.4 + snare * 0.16 + hat * 0.07);
+  const bass = Math.min(1, kick * 0.5 + 0.18);
+  const low = Math.min(1, kick * 0.7 + bass * 0.4);
+  const mid = Math.min(1, snareHit * 0.35 + 0.16 + hat * 0.08);
+  const high = Math.min(1, hat * 0.7 + tick * 0.16 + 0.05);
+  const volume = Math.min(1, 0.28 + kick * 0.4 + snareHit * 0.16 + hat * 0.07);
 
   return {
     time,
     spectrum,
-    bass,
     kick: Math.min(1, kick),
+    bass,
+    snare: Math.min(1, snareHit),
+    low,
     mid,
-    treble,
+    high,
+    treble: high,
     volume,
-    beat: Math.max(kick * 0.95, snare * 0.4),
+    beat: Math.max(kick * 0.95, snareHit * 0.4),
   };
 }
 

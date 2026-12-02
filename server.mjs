@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import puppeteer from 'puppeteer-core';
+import { initDb, q, dbReady } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -75,11 +76,34 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, serverExport: !!findChrome(), chrome: findChrome(), online: onlineById.size });
 });
 
-app.post('/api/presence', (req, res) => {
-  const id = String(req.body?.id || '');
+app.post('/api/presence', async (req, res) => {
+  const id = String(req.body?.id || '').slice(0, 128);
   if (id) onlineById.set(id, Date.now());
   cleanupOnline();
-  res.json({ ok: true, online: onlineById.size });
+  let totalVisitors = 0;
+  if (dbReady() && id) {
+    try {
+      const now = Date.now();
+      await q(
+        `INSERT INTO visitors(id, first_seen, last_seen) VALUES ($1,$2,$3)
+         ON CONFLICT (id) DO UPDATE SET last_seen = EXCLUDED.last_seen`,
+        [id, now, now],
+      );
+      const r = await q('SELECT COUNT(*)::bigint AS c FROM visitors');
+      totalVisitors = Number(r.rows[0]?.c || 0);
+    } catch (e) { console.error('[presence] db', e.message); }
+  }
+  res.json({ ok: true, online: onlineById.size, totalVisitors });
+});
+
+app.get('/api/stats', async (_req, res) => {
+  cleanupOnline();
+  let totalVisitors = 0;
+  if (dbReady()) {
+    try { const r = await q('SELECT COUNT(*)::bigint AS c FROM visitors'); totalVisitors = Number(r.rows[0]?.c || 0); }
+    catch (e) { console.error('[stats]', e.message); }
+  }
+  res.json({ ok: true, online: onlineById.size, totalVisitors });
 });
 
 app.post('/api/admin/login', async (req, res) => {
@@ -109,6 +133,30 @@ async function requireAdmin(req, res, next) {
   next();
 }
 
+app.get('/api/admin/users', requireAdmin, async (_req, res) => {
+  if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
+  try {
+    const r = await q('SELECT id, username, created_at FROM users ORDER BY created_at DESC LIMIT 200');
+    res.json({ users: r.rows.map(u => ({ id: u.id, username: u.username, createdAt: Number(u.created_at) })) });
+  } catch (e) { console.error('[admin users]', e); res.status(500).json({ error: 'Failed to load users' }); }
+});
+
+app.post('/api/admin/users/create', requireAdmin, async (req, res) => {
+  if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
+  const { username, password } = req.body || {};
+  const u = String(username || '').trim().toLowerCase();
+  const p = String(password || '');
+  if (!/^[a-z0-9_-]{3,24}$/.test(u)) { res.status(400).json({ error: 'Username must be 3-24 chars: letters, numbers, _ -' }); return; }
+  if (p.length < 4) { res.status(400).json({ error: 'Password must be at least 4 characters' }); return; }
+  try {
+    const exists = await q('SELECT id FROM users WHERE username=$1', [u]);
+    if (exists.rows[0]) { res.status(409).json({ error: 'Username already taken' }); return; }
+    const id = uid('usr');
+    await q('INSERT INTO users(id, username, password, created_at) VALUES ($1,$2,$3,$4)', [id, u, hashPassword(p), Date.now()]);
+    res.json({ ok: true, user: { id, username: u } });
+  } catch (e) { console.error('[admin create user]', e); res.status(500).json({ error: 'Failed to create user' }); }
+});
+
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
   return `${salt}:${hash}`;
@@ -121,45 +169,49 @@ function verifyPassword(password, stored) {
 }
 async function getUserFromReq(req) {
   const token = String(req.headers['x-user-token'] || '');
-  if (!token) return null;
-  const data = await loadData();
-  const session = data.userSessions?.[token];
-  if (!session || Date.now() > session.exp) return null;
-  const user = (data.users || []).find(u => u.id === session.userId);
-  if (!user) return null;
-  return { token, user, data, session };
+  if (!token || !dbReady()) return null;
+  try {
+    const s = await q('SELECT user_id, exp FROM user_sessions WHERE token=$1', [token]);
+    const session = s.rows[0];
+    if (!session || Date.now() > Number(session.exp)) return null;
+    const u = await q('SELECT id, username, created_at FROM users WHERE id=$1', [session.user_id]);
+    const user = u.rows[0];
+    if (!user) return null;
+    return { token, user: { id: user.id, username: user.username, createdAt: Number(user.created_at) } };
+  } catch (e) { console.error('[auth]', e.message); return null; }
 }
 
 app.post('/api/user/register', async (req, res) => {
+  if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
   const { username, password } = req.body || {};
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
   if (!/^[a-z0-9_-]{3,24}$/.test(u)) { res.status(400).json({ error: 'Username must be 3-24 chars: letters, numbers, _ -' }); return; }
   if (p.length < 4) { res.status(400).json({ error: 'Password must be at least 4 characters' }); return; }
-  const data = await loadData();
-  data.users = data.users || [];
-  if (data.users.some(x => x.username === u)) { res.status(409).json({ error: 'Username already taken' }); return; }
-  const user = { id: uid('usr'), username: u, password: hashPassword(p), createdAt: Date.now() };
-  data.users.push(user);
-  const token = crypto.randomBytes(24).toString('hex');
-  data.userSessions = data.userSessions || {};
-  data.userSessions[token] = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 };
-  await saveData(data);
-  res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+  try {
+    const exists = await q('SELECT id FROM users WHERE username=$1', [u]);
+    if (exists.rows[0]) { res.status(409).json({ error: 'Username already taken' }); return; }
+    const user = { id: uid('usr'), username: u, password: hashPassword(p), createdAt: Date.now() };
+    await q('INSERT INTO users(id, username, password, created_at) VALUES ($1,$2,$3,$4)', [user.id, user.username, user.password, user.createdAt]);
+    const token = crypto.randomBytes(24).toString('hex');
+    await q('INSERT INTO user_sessions(token, user_id, exp) VALUES ($1,$2,$3)', [token, user.id, Date.now() + 1000 * 60 * 60 * 24 * 30]);
+    res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+  } catch (e) { console.error('[register]', e); res.status(500).json({ error: 'Registration failed' }); }
 });
 
 app.post('/api/user/login', async (req, res) => {
+  if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
   const { username, password } = req.body || {};
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
-  const data = await loadData();
-  const user = (data.users || []).find(x => x.username === u);
-  if (!user || !verifyPassword(p, user.password)) { res.status(401).json({ error: 'Invalid username or password' }); return; }
-  const token = crypto.randomBytes(24).toString('hex');
-  data.userSessions = data.userSessions || {};
-  data.userSessions[token] = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 };
-  await saveData(data);
-  res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+  try {
+    const r = await q('SELECT id, username, password FROM users WHERE username=$1', [u]);
+    const user = r.rows[0];
+    if (!user || !verifyPassword(p, user.password)) { res.status(401).json({ error: 'Invalid username or password' }); return; }
+    const token = crypto.randomBytes(24).toString('hex');
+    await q('INSERT INTO user_sessions(token, user_id, exp) VALUES ($1,$2,$3)', [token, user.id, Date.now() + 1000 * 60 * 60 * 24 * 30]);
+    res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+  } catch (e) { console.error('[login]', e); res.status(500).json({ error: 'Login failed' }); }
 });
 
 app.get('/api/user/me', async (req, res) => {
@@ -170,19 +222,17 @@ app.get('/api/user/me', async (req, res) => {
 
 app.post('/api/user/logout', async (req, res) => {
   const auth = await getUserFromReq(req);
-  if (auth) {
-    delete auth.data.userSessions[auth.token];
-    await saveData(auth.data);
-  }
+  if (auth && dbReady()) { try { await q('DELETE FROM user_sessions WHERE token=$1', [auth.token]); } catch {} }
   res.json({ ok: true });
 });
 
 app.get('/api/user/projects', async (req, res) => {
   const auth = await getUserFromReq(req);
   if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
-  const list = (auth.data.userProjects?.[auth.user.id] || []).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, thumbnail: p.thumbnail || null }));
-  list.sort((a,b)=> (b.updatedAt||0)-(a.updatedAt||0));
-  res.json({ projects: list });
+  try {
+    const r = await q('SELECT id, name, thumbnail, updated_at FROM user_projects WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 50', [auth.user.id]);
+    res.json({ projects: r.rows.map(p => ({ id: p.id, name: p.name, updatedAt: Number(p.updated_at), thumbnail: p.thumbnail || null })) });
+  } catch (e) { console.error('[projects]', e); res.status(500).json({ error: 'Failed to load projects' }); }
 });
 
 app.post('/api/user/projects', async (req, res) => {
@@ -190,35 +240,38 @@ app.post('/api/user/projects', async (req, res) => {
   if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
   const { id, name, project, thumbnail } = req.body || {};
   if (!project) { res.status(400).json({ error: 'project required' }); return; }
-  auth.data.userProjects = auth.data.userProjects || {};
-  auth.data.userProjects[auth.user.id] = auth.data.userProjects[auth.user.id] || [];
-  const list = auth.data.userProjects[auth.user.id];
   const pid = String(id || uid('uprj'));
-  const existing = list.find(x => x.id === pid);
-  const entry = { id: pid, name: String(name || project.name || 'Untitled'), project, thumbnail: thumbnail || existing?.thumbnail || null, updatedAt: Date.now() };
-  if (existing) Object.assign(existing, entry); else list.unshift(entry);
-  auth.data.userProjects[auth.user.id] = list.slice(0, 50);
-  await saveData(auth.data);
-  res.json({ ok: true, project: { id: entry.id, name: entry.name, updatedAt: entry.updatedAt, thumbnail: entry.thumbnail } });
+  const pname = String(name || project.name || 'Untitled');
+  const now = Date.now();
+  try {
+    await q(
+      `INSERT INTO user_projects(id, user_id, name, project, thumbnail, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, project=EXCLUDED.project, thumbnail=COALESCE(EXCLUDED.thumbnail, user_projects.thumbnail), updated_at=EXCLUDED.updated_at`,
+      [pid, auth.user.id, pname, project, thumbnail || null, now]
+    );
+    res.json({ ok: true, project: { id: pid, name: pname, updatedAt: now, thumbnail: thumbnail || null } });
+  } catch (e) { console.error('[save project]', e); res.status(500).json({ error: 'Failed to save project' }); }
 });
 
 app.get('/api/user/projects/:id', async (req, res) => {
   const auth = await getUserFromReq(req);
   if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
   const id = String(req.params.id || '');
-  const item = (auth.data.userProjects?.[auth.user.id] || []).find(x => x.id === id);
-  if (!item) { res.status(404).json({ error: 'Not found' }); return; }
-  res.json({ project: item });
+  try {
+    const r = await q('SELECT id, name, project, thumbnail, updated_at FROM user_projects WHERE id=$1 AND user_id=$2', [id, auth.user.id]);
+    const item = r.rows[0];
+    if (!item) { res.status(404).json({ error: 'Not found' }); return; }
+    res.json({ project: { id: item.id, name: item.name, project: item.project, thumbnail: item.thumbnail || null, updatedAt: Number(item.updated_at) } });
+  } catch (e) { console.error('[get project]', e); res.status(500).json({ error: 'Failed to load project' }); }
 });
 
 app.delete('/api/user/projects/:id', async (req, res) => {
   const auth = await getUserFromReq(req);
   if (!auth) { res.status(401).json({ error: 'Not logged in' }); return; }
   const id = String(req.params.id || '');
-  auth.data.userProjects = auth.data.userProjects || {};
-  auth.data.userProjects[auth.user.id] = (auth.data.userProjects[auth.user.id] || []).filter(x => x.id !== id);
-  await saveData(auth.data);
-  res.json({ ok: true });
+  try { await q('DELETE FROM user_projects WHERE id=$1 AND user_id=$2', [id, auth.user.id]); res.json({ ok: true }); }
+  catch (e) { console.error('[del project]', e); res.status(500).json({ error: 'Failed to delete project' }); }
 });
 
 app.get('/api/templates', async (_req, res) => {
@@ -242,7 +295,7 @@ app.post('/api/templates/publish', async (req, res) => {
     res.status(400).json({ error: 'name and project required' });
     return;
   }
-  const data = auth.data;
+  const data = await loadData();
   const id = uid('pub');
   data.pending = data.pending || [];
   data.pending.push({ id, name, creator: String(creator || auth.user.username), description: description || '', project, thumbnail: thumbnail || null, createdAt: Date.now(), userId: auth.user.id });
@@ -393,6 +446,10 @@ if (existsSync(DIST)) {
     res.type('text').send('dist/ not found. Run npm run build first, then npm start.');
   });
 }
+
+initDb()
+  .then(() => console.log('[db] ready'))
+  .catch((err) => console.error('[db] init failed:', err.message));
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`DD PROD VISUALS server running on http://0.0.0.0:${PORT}`);

@@ -265,7 +265,7 @@ const trapCity = project({
       glow: 0.7,
       twinkle: 0.85,
       opacity: 0.45,
-      behaviors: [behavior('treble', 'intensity', 0.45, 0.55), behavior('treble', 'y', -0.03, 0.7)],
+      behaviors: [behavior('high', 'intensity', 0.45, 0.55), behavior('high', 'y', -0.03, 0.7)],
     }),
     shape({
       name: 'Fiery Horizon',
@@ -369,7 +369,7 @@ const neonHorizon = project({
       glow: 0.7,
       twinkle: 0.6,
       opacity: 0.7,
-      behaviors: [behavior('treble', 'intensity', 0.4, 0.6)],
+      behaviors: [behavior('high', 'intensity', 0.4, 0.6)],
     }),
     shape({
       name: 'Sun',
@@ -541,7 +541,7 @@ const chromeOrb = project({
       glow: 1.4,
       twinkle: 0.7,
       opacity: 0.75,
-      behaviors: [behavior('treble', 'intensity', 0.6, 0.5)],
+      behaviors: [behavior('high', 'intensity', 0.6, 0.5)],
     }),
     shape({
       name: 'Orb Halo',
@@ -669,7 +669,7 @@ const vertical = project({
       y: -190,
       angleOffset: 90,
       reverse: true,
-      behaviors: [behavior('treble', 'intensity', 0.8, 0.4)],
+      behaviors: [behavior('high', 'intensity', 0.8, 0.4)],
     }),
     image({
       name: 'Logo',
@@ -736,7 +736,7 @@ const trapNationClassic = project({
       glow: 0.55,
       twinkle: 0.7,
       opacity: 0.35,
-      behaviors: [behavior('treble', 'intensity', 0.35, 0.6)],
+      behaviors: [behavior('high', 'intensity', 0.35, 0.6)],
     }),
     ring({
       name: 'Radial Spectrum',
@@ -925,7 +925,7 @@ const prismOrbit = project({
       glow: 1.0,
       twinkle: 0.6,
       opacity: 0.55,
-      behaviors: [behavior('treble', 'intensity', 0.5, 0.5)],
+      behaviors: [behavior('high', 'intensity', 0.5, 0.5)],
     }),
     ring({
       name: 'Outer Orbit',
@@ -1117,7 +1117,7 @@ const solarRing = project({
       color2: '#ef4444',
       glow: 1.4,
       glowColor: '#f97316',
-      behaviors: [behavior('bass', 'intensity', 0.95, 0.3), behavior('treble', 'hue', 0.08, 0.6)],
+      behaviors: [behavior('bass', 'intensity', 0.95, 0.3), behavior('high', 'hue', 0.08, 0.6)],
     }),
     image({
       name: 'Logo',
@@ -1152,134 +1152,85 @@ const solarRing = project({
   }),
 });
 
+const pulseGrid = project({
+  name: 'Pulse Grid',
+  templateId: 'pulse-grid',
+  cameraShake: { enabled: true, source: 'kick', amount: 0.12, smoothing: 0.2 },
+  layers: [
+    shape({ name: 'Grid Glow', shape: 'rect', width: 1920, height: 1080, color1: '#0f172a', color2: '#020617', glow: 0.4, glowColor: '#22d3ee', opacity: 0.25 }),
+    bars({ name: 'Bottom Bars', y: 320, width: 1700, height: 320, barCount: 96, gap: 0.18, color1: '#22d3ee', color2: '#a78bfa', glow: 1.2, glowColor: '#22d3ee', behaviors: [behavior('kick', 'intensity', 0.9, 0.2), behavior('bass', 'scale', 0.03, 0.4)] }),
+    bars({ name: 'Top Mirror', y: -320, width: 1700, height: 220, barCount: 96, gap: 0.18, anchor: 'top', color1: '#a78bfa', color2: '#22d3ee', glow: 0.8, glowColor: '#8b5cf6', opacity: 0.45, behaviors: [behavior('high', 'intensity', 0.7, 0.3)] }),
+    text({ name: 'Title', text: 'PULSE GRID', y: -40, fontSize: 72, fontWeight: 800, letterSpacing: 8, behaviors: [behavior('kick', 'scale', 0.05, 0.15)] }),
+    text({ name: 'Artist', text: 'YOUR ARTIST NAME', y: 40, fontSize: 20, letterSpacing: 12, opacity: 0.6 }),
+  ],
+  background: background({ color1: '#020617', color2: '#0b1020', color3: '#111827', bloom: 1.1, grain: 0.05, vignette: 0.55 }),
+});
+
+const auroraRing = project({
+  name: 'Aurora Ring',
+  templateId: 'aurora-ring',
+  cameraShake: { enabled: true, source: 'bass', amount: 0.08, smoothing: 0.3 },
+  layers: [
+    particles({ name: 'Aurora Dust', count: 3500, mode: 'float', spread: 1.7, speed: 0.15, size: 2.2, color1: '#67e8f9', color2: '#a78bfa', glow: 0.8, twinkle: 0.7, opacity: 0.4, behaviors: [behavior('high', 'intensity', 0.4, 0.6)] }),
+    ring({ name: 'Aurora Spectrum', radius: 340, barCount: 120, baseLength: 8, maxLength: 140, barFill: 0.45, color1: '#67e8f9', color2: '#c084fc', glow: 1.4, glowColor: '#22d3ee', behaviors: [behavior('bass', 'intensity', 0.9, 0.3), behavior('snare', 'glow', 0.4, 0.2)] }),
+    ring({ name: 'Inner Wave', radius: 260, barCount: 96, mode: 'wave', baseLength: 0, maxLength: 50, color1: '#ffffff', color2: '#67e8f9', glow: 0.7, glowColor: '#67e8f9', opacity: 0.6, reverse: true, behaviors: [behavior('mid', 'intensity', 0.7, 0.35)] }),
+    image({ name: 'Logo', width: 300, height: 300, maskCircle: true, maskShape: 'circle', glow: 0.8, glowColor: '#67e8f9', role: 'logo', behaviors: [behavior('kick', 'scale', 0.05, 0.12)] }),
+    text({ name: 'Artist', text: 'YOUR ARTIST NAME', y: 360, fontSize: 34, letterSpacing: 14, opacity: 0.9 }),
+  ],
+  background: background({ color1: '#020617', color2: '#071226', color3: '#102a43', bloom: 1.2, grain: 0.05, vignette: 0.55 }),
+});
+
+const darkMatter = project({
+  name: 'Dark Matter',
+  templateId: 'dark-matter',
+  layers: [
+    ring({ name: 'Minimal Ring', radius: 320, barCount: 96, baseLength: 4, maxLength: 90, barFill: 0.35, color1: '#ffffff', color2: '#94a3b8', glow: 0.8, glowColor: '#ffffff', behaviors: [behavior('bass', 'intensity', 0.8, 0.35), behavior('kick', 'scale', 0.03, 0.2)] }),
+    bars({ name: 'Sub Line', y: 380, width: 900, height: 60, barCount: 48, gap: 0.3, color1: '#e2e8f0', color2: '#64748b', glow: 0.4, glowColor: '#ffffff', opacity: 0.6, behaviors: [behavior('low', 'intensity', 0.6, 0.4)] }),
+    text({ name: 'Title', text: 'DARK MATTER', y: -360, fontSize: 56, fontWeight: 700, letterSpacing: 10 }),
+    text({ name: 'Artist', text: 'YOUR ARTIST NAME', y: 360, fontSize: 18, letterSpacing: 12, opacity: 0.5 }),
+  ],
+  background: background({ color1: '#030303', color2: '#0a0a0a', color3: '#141414', bloom: 0.7, grain: 0.04, vignette: 0.5 }),
+});
+
+const neonSurge = project({
+  name: 'Neon Surge',
+  templateId: 'neon-surge',
+  cameraShake: { enabled: true, source: 'kick', amount: 0.16, smoothing: 0.18 },
+  layers: [
+    particles({ name: 'Neon Sparks', count: 6000, spread: 2.0, speed: 0.8, size: 2.0, color1: '#22d3ee', color2: '#f472b6', glow: 1.2, twinkle: 0.6, behaviors: [behavior('snare', 'intensity', 0.5, 0.3), behavior('high', 'intensity', 0.4, 0.4)] }),
+    ring({ name: 'Surge Ring', radius: 330, barCount: 100, baseLength: 10, maxLength: 130, barFill: 0.5, color1: '#22d3ee', color2: '#f472b6', glow: 1.6, glowColor: '#22d3ee', behaviors: [behavior('kick', 'intensity', 1.0, 0.25), behavior('bass', 'scale', 0.04, 0.25)] }),
+    shape({ name: 'Core', shape: 'circle', width: 420, height: 420, color1: '#0ea5e9', color2: '#ec4899', glow: 1.5, glowColor: '#22d3ee', opacity: 0.25, behaviors: [behavior('bass', 'scale', 0.08, 0.3)] }),
+    image({ name: 'Logo', width: 260, height: 260, maskCircle: true, maskShape: 'circle', glow: 1.0, glowColor: '#f472b6', role: 'logo', behaviors: [behavior('kick', 'scale', 0.06, 0.12)] }),
+    text({ name: 'Artist', text: 'YOUR ARTIST NAME', y: 360, fontSize: 38, fontWeight: 700, letterSpacing: 12 }),
+  ],
+  background: background({ color1: '#030712', color2: '#0f172a', color3: '#1e1b4b', bloom: 1.35, grain: 0.06, vignette: 0.58 }),
+});
+
 const blank = project({
   name: 'Untitled visual',
   templateId: 'blank',
   layers: [
-    ring({
-      name: 'Spectrum Ring',
-      radius: 300,
-      behaviors: [behavior('bass', 'intensity', 0.8, 0.4)],
-    }),
-    image({
-      name: 'Logo',
-      width: 320,
-      height: 320,
-      behaviors: [behavior('beat', 'scale', 0.06, 0.2)],
-    }),
-    text({
-      name: 'Artist Name',
-      y: 300,
-      fontSize: 46,
-      letterSpacing: 14,
-    }),
+    ring({ name: 'Spectrum Ring', radius: 300, behaviors: [behavior('bass', 'intensity', 0.8, 0.4)] }),
+    image({ name: 'Logo', width: 320, height: 320, behaviors: [behavior('beat', 'scale', 0.06, 0.2)] }),
+    text({ name: 'Artist Name', y: 300, fontSize: 46, letterSpacing: 14 }),
   ],
   background: background(),
 });
 
 export const TEMPLATES: Template[] = [
-  {
-    id: 'trap-nation-classic',
-    name: 'Trap Nation Classic',
-    tagline: 'Clean circle logo, radial spectrum, title overlay — the classic look.',
-    accent: '#ff3b3b',
-    project: trapNationClassic,
-  },
-  {
-    id: 'trap-city',
-    name: 'Trap Nation Spectrum',
-    tagline: 'Fiery horizon, rainbow spectrum wings, emblem thump, bokeh drift.',
-    accent: '#ff5a1f',
-    project: trapCity,
-  },
-  {
-    id: 'line-pulse',
-    name: 'Line Pulse',
-    tagline: 'Pure line visualizer — sharp, minimal, bass-driven center wave.',
-    accent: '#22d3ee',
-    project: linePulse,
-  },
-  {
-    id: 'prism-orbit',
-    name: 'Prism Orbit',
-    tagline: 'Orbiting dots, inner bars, and prism glow for melodic drops.',
-    accent: '#c084fc',
-    project: prismOrbit,
-  },
-  {
-    id: 'velvet-frequency',
-    name: 'Velvet Frequency',
-    tagline: 'Dark red velvet bars with a premium club-stage mood.',
-    accent: '#fb7185',
-    project: velvetFrequency,
-  },
-  {
-    id: 'solar-ring',
-    name: 'Solar Ring',
-    tagline: 'A blazing sun core with a fiery spectrum halo.',
-    accent: '#fb923c',
-    project: solarRing,
-  },
-  {
-    id: 'neon-horizon',
-    name: 'Neon Horizon',
-    tagline: 'Burning sun, mirrored bars, floating embers.',
-    accent: '#ff4d94',
-    project: neonHorizon,
-  },
-  {
-    id: 'chrome-bloom',
-    name: 'Chrome Bloom',
-    tagline: 'Soft chrome orb with a dense spectral halo.',
-    accent: '#93c5fd',
-    project: chromeOrb,
-  },
-  {
-    id: 'mono-wave',
-    name: 'Mono Wave',
-    tagline: 'Minimal monochrome waveform ring. Pure focus.',
-    accent: '#e5e7eb',
-    project: monoWave,
-  },
-  {
-    id: 'vertical-reel',
-    name: 'Reel Ready',
-    tagline: '9:16 layout built for shorts, reels and TikTok.',
-    accent: '#a78bfa',
-    project: vertical,
-  },
-  {
-    id: 'blank',
-    name: 'Blank Canvas',
-    tagline: 'Start from zero and build every layer yourself.',
-    accent: '#9ca3af',
-    project: blank,
-  },
+  { id: 'trap-nation-classic', name: 'Trap Nation Classic', tagline: 'Clean circle logo, radial spectrum, title overlay - the classic look.', accent: '#ff3b3b', category: 'Music Visualizers', tags: ['popular', 'circular'], project: trapNationClassic },
+  { id: 'trap-city', name: 'Trap Nation Spectrum', tagline: 'Fiery horizon, rainbow spectrum wings, emblem thump, bokeh drift.', accent: '#ff5a1f', category: 'EDM Visualizers', tags: ['popular', 'edm'], project: trapCity },
+  { id: 'line-pulse', name: 'Line Pulse', tagline: 'Pure line visualizer - sharp, minimal, bass-driven center wave.', accent: '#22d3ee', category: 'Waveform Visualizers', tags: ['minimal', 'waveform'], project: linePulse },
+  { id: 'prism-orbit', name: 'Prism Orbit', tagline: 'Orbiting dots, inner bars, and prism glow for melodic drops.', accent: '#c084fc', category: 'Circular Visualizers', tags: ['circular', 'neon'], project: prismOrbit },
+  { id: 'velvet-frequency', name: 'Velvet Frequency', tagline: 'Dark red velvet bars with a premium club-stage mood.', accent: '#fb7185', category: 'Audio Spectrum', tags: ['professional', 'bars'], project: velvetFrequency },
+  { id: 'solar-ring', name: 'Solar Ring', tagline: 'A blazing sun core with a fiery spectrum halo.', accent: '#fb923c', category: 'Circular Visualizers', tags: ['edm', 'circular'], project: solarRing },
+  { id: 'pulse-grid', name: 'Pulse Grid', tagline: 'High-energy mirrored bars with kick-driven punch.', accent: '#22d3ee', category: 'EDM Visualizers', tags: ['edm', 'popular'], project: pulseGrid },
+  { id: 'aurora-ring', name: 'Aurora Ring', tagline: 'Aurora-toned circular spectrum with smooth atmospheric motion.', accent: '#67e8f9', category: 'Circular Visualizers', tags: ['cinematic', 'circular'], project: auroraRing },
+  { id: 'dark-matter', name: 'Dark Matter', tagline: 'Minimal dark spectrum with precise low-end response.', accent: '#e2e8f0', category: 'Minimalist Visualizers', tags: ['minimal', 'professional'], project: darkMatter },
+  { id: 'neon-surge', name: 'Neon Surge', tagline: 'Neon ring, sparks, and kick-reactive impact.', accent: '#f472b6', category: 'Neon Visualizers', tags: ['neon', 'edm'], project: neonSurge },
+  { id: 'neon-horizon', name: 'Neon Horizon', tagline: 'Burning sun, mirrored bars, floating embers.', accent: '#ff4d94', category: 'Cinematic Visualizers', tags: ['cinematic', 'popular'], project: neonHorizon },
+  { id: 'chrome-bloom', name: 'Chrome Bloom', tagline: 'Soft chrome orb with a dense spectral halo.', accent: '#93c5fd', category: 'Abstract Visualizers', tags: ['professional'], project: chromeOrb },
+  { id: 'mono-wave', name: 'Mono Wave', tagline: 'Minimal monochrome waveform ring. Pure focus.', accent: '#e5e7eb', category: 'Minimalist Visualizers', tags: ['minimal'], project: monoWave },
+  { id: 'vertical-reel', name: 'Reel Ready', tagline: '9:16 layout built for shorts, reels and TikTok.', accent: '#a78bfa', category: 'Music Visualizers', tags: ['popular'], project: vertical },
+  { id: 'blank', name: 'Blank Canvas', tagline: 'Start from zero and build every layer yourself.', accent: '#9ca3af', category: 'Minimalist Visualizers', tags: ['minimal'], project: blank },
 ];
-
-export function templateById(id: string): Template {
-  return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
-}
-
-/** Deep-clone a template project with fresh ids so edits never touch the source. */
-export function cloneProject(source: Project, overrides: Partial<Project> = {}): Project {
-  const layers = JSON.parse(JSON.stringify(source.layers)) as Layer[];
-  for (const layer of layers) {
-    layer.id = uid('ly');
-    layer.behaviors = layer.behaviors.map((b) => ({ ...b, id: uid('bh') }));
-    if (layer.type === 'image' && layer.src === PLACEHOLDER_LOGO) {
-      // keep placeholder shared, it is a static data uri
-    }
-  }
-  return {
-    ...JSON.parse(JSON.stringify({ ...source, layers: [] })),
-    ...overrides,
-    id: uid('prj'),
-    layers,
-  };
-}
-
-export const DEMO_SETTINGS = {
-  width: 1920,
-  height: 1080,
-};

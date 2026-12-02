@@ -45,11 +45,19 @@ export function HomePage() {
   const [sort, setSort] = useState<'popular' | 'newest'>('popular');
   const [community, setCommunity] = useState<CommunityTemplate[]>([]);
   const [usage, setUsage] = useState<Record<string, number>>({});
+  const [totalVisitors, setTotalVisitors] = useState<number | null>(null);
 
   useEffect(() => { document.title = 'DD PROD VISUALS — Music Visualizer Studio'; }, []);
 
   useEffect(() => {
     fetchTemplates().then((d) => { setCommunity(d.templates || []); setUsage(d.usage || {}); }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const load = () => fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.totalVisitors === 'number') setTotalVisitors(d.totalVisitors); }).catch(() => {});
+    load();
+    const t = window.setInterval(load, 15000);
+    return () => window.clearInterval(t);
   }, []);
 
   const trap = useMemo(() => TEMPLATES.find((t) => t.id === 'trap-nation-classic') || TEMPLATES[0], []);
@@ -106,7 +114,7 @@ export function HomePage() {
               <div className="hero__stats">
                 <div><strong>60</strong><span>fps realtime preview</span></div>
                 <div><strong>4K</strong><span>hardware-fast export</span></div>
-                <div><strong>0</strong><span>installs required</span></div>
+                <div><strong>{totalVisitors ?? '—'}</strong><span>total visitors</span></div>
               </div>
             </div>
 

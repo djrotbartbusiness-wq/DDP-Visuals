@@ -124,8 +124,21 @@ export async function adminUpdate(token: string, id: string, payload: { name?: s
 
 export async function sendPresence(id: string) {
   try {
-    await fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    const r = await fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    if (r.ok) return await r.json() as { ok: boolean; online: number; totalVisitors?: number };
   } catch {}
+  return null;
+}
+
+export async function fetchStats() {
+  return j<{ ok: boolean; online: number; totalVisitors: number }>(await fetch('/api/stats'));
+}
+
+export async function adminListUsers(token: string) {
+  return j<{ users: Array<{ id: string; username: string; createdAt: number }> }>(await fetch('/api/admin/users', { headers: { 'x-admin-token': token } }));
+}
+export async function adminCreateUser(token: string, username: string, password: string) {
+  return j<{ ok: boolean; user: { id: string; username: string } }>(await fetch('/api/admin/users/create', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-token': token }, body: JSON.stringify({ username, password }) }));
 }
 
 export function getPresenceId() {

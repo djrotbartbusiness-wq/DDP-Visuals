@@ -535,23 +535,18 @@ export class VisualRenderer {
   }
 
   private behaviorSource(b: Behavior, frame: AudioFrameData): number {
-    switch (b.source) {
-      case 'bass':
-        return frame.bass;
-      case 'kick':
-        return frame.kick;
-      case 'mid':
-        return frame.mid;
-      case 'treble':
-        return frame.treble;
-      case 'volume':
-        return frame.volume;
-      case 'beat':
-        return frame.beat;
-      case 'band':
-        return frame.spectrum[clamp(b.band ?? 0, 0, 63)] ?? 0;
-      default:
-        return 0;
+    const src = b.source as string;
+    switch (src) {
+      case 'kick': return frame.kick;
+      case 'bass': return frame.bass;
+      case 'snare': return frame.snare;
+      case 'low': return frame.low;
+      case 'mid': return frame.mid;
+      case 'high': case 'treble': return frame.high ?? frame.treble;
+      case 'volume': return frame.volume;
+      case 'beat': return frame.beat;
+      case 'band': return frame.spectrum[clamp(b.band ?? 0, 0, 63)] ?? 0;
+      default: return 0;
     }
   }
 

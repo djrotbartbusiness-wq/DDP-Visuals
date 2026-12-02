@@ -8,7 +8,7 @@ import {
   uid,
 } from './types';
 import { cloneProject, templateById, TEMPLATES } from './engine/templates';
-import { cloneLayer, createLayer } from './layers';
+import { cloneLayer, createLayer, defaultDetectionSettings } from './layers';
 import { loadProject } from './storage';
 
 export type PreviewQuality = 'auto' | 'high' | 'medium' | 'low';
@@ -20,27 +20,35 @@ function snapshot(project: Project): Project {
   return JSON.parse(JSON.stringify(project)) as Project;
 }
 
+function migrateSource(s: any): any {
+  return s === 'treble' ? 'high' : s;
+}
+
 export function normalizeProject(project: Project): Project {
   const p = project as Project & { cameraShake?: Project['cameraShake'] };
+  const cam = p.cameraShake ?? { enabled: false, source: 'kick', amount: 0.35, smoothing: 0.2 };
+  const det = p.detection ?? defaultDetectionSettings();
   return {
     ...p,
-    cameraShake: p.cameraShake ?? { enabled: false, source: 'kick', amount: 0.35, smoothing: 0.2 },
+    cameraShake: { ...cam, source: migrateSource(cam.source) },
+    detection: det,
     layers: p.layers.map((layer) => {
+      const behaviors = (layer.behaviors || []).map((b: any) => ({ ...b, source: migrateSource(b.source) }));
       if (layer.type === 'spectrumRing') {
         const r = layer as Layer & { fill?: boolean };
-        return { ...r, fill: !!r.fill } as Layer;
+        return { ...r, fill: !!r.fill, behaviors } as Layer;
       }
-      if (layer.type !== 'image') return layer;
+      if (layer.type !== 'image') return { ...layer, behaviors } as Layer;
       const img = layer as Layer & {
         maskCircle?: boolean;
         maskShape?: 'none' | 'circle' | 'rect' | 'rounded' | 'diamond';
         maskSoftness?: number;
         maskRadius?: number;
       };
-      const maskShape =
-        img.maskShape ?? (img.maskCircle ? 'circle' : 'none');
+      const maskShape = img.maskShape ?? (img.maskCircle ? 'circle' : 'none');
       return {
         ...img,
+        behaviors,
         maskCircle: !!img.maskCircle || maskShape === 'circle',
         maskShape,
         maskSoftness: typeof img.maskSoftness === 'number' ? img.maskSoftness : 0.02,
@@ -80,6 +88,7 @@ interface StudioState {
   updateProjectMeta: (patch: Partial<Pick<Project, 'name' | 'designWidth' | 'designHeight' | 'templateId'>>) => void;
   updateBackground: (patch: Partial<ProjectBackground>) => void;
   updateCameraShake: (patch: Partial<Project['cameraShake']>) => void;
+  updateDetection: (patch: Partial<import('./types').DetectionSettings>) => void;
   toggleWatermark: () => void;
 
   addLayer: (layer: Layer) => void;
@@ -191,6 +200,20 @@ export const useStudio = create<StudioState>((set, get) => ({
       past: record(state, 'shake'),
       future: [],
     })),
+
+  updateDetection: (patch) =>
+    set((state) => {
+      const det = state.project.detection ?? defaultDetectionSettings();
+      const next: any = { ...det, ...patch };
+      for (const k of ['kick','bass','snare','low','mid','high'] as const) {
+        if ((patch as any)[k]) next[k] = { ...det[k], ...(patch as any)[k] };
+      }
+      return {
+        project: { ...state.project, detection: next },
+        past: record(state, 'detect'),
+        future: [],
+      };
+    }),
 
   toggleWatermark: () =>
     set((state) => ({

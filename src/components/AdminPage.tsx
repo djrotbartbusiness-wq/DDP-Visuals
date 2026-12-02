@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useStudio, normalizeProject } from '../store';
 import {
-  adminApprove, adminCreate, adminDelete, adminLogin, adminReject, adminUpdate,
+  adminApprove, adminCreate, adminCreateUser, adminDelete, adminListUsers, adminLogin, adminReject, adminUpdate,
   fetchAllTemplates, type CommunityTemplate, type PendingTemplate,
 } from '../api';
 import { generateThumbnail } from '../thumbnail';
@@ -22,6 +22,8 @@ export function AdminPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', creator: 'DJ ROTBART', description: '' });
   const [projectJson, setProjectJson] = useState('');
+  const [users, setUsers] = useState<Array<{ id: string; username: string; createdAt: number }>>([]);
+  const [newUser, setNewUser] = useState({ username: '', password: '' });
 
   const refresh = useCallback(async (t = token) => {
     if (!t) return;
@@ -33,6 +35,7 @@ export function AdminPage() {
       setUsage(data.usage || {});
       setOnline(data.online || 0);
       setError('');
+      try { const u = await adminListUsers(t); setUsers(u.users || []); } catch {}
     } catch (e: any) {
       const msg = e?.message || 'Failed to load';
       setError(msg === 'Failed to fetch' ? 'Cannot reach server API. Make sure the server is running (npm start).' : msg);
@@ -121,6 +124,17 @@ export function AdminPage() {
     catch(e:any){setError(e.message||'Thumbnail failed')} finally{setBusy(false);}
   };
 
+  const createUser = async () => {
+    if (!newUser.username.trim() || !newUser.password.trim()) { setError('Username and password required'); return; }
+    setBusy(true); setError('');
+    try {
+      await adminCreateUser(token, newUser.username.trim(), newUser.password);
+      setNewUser({ username: '', password: '' });
+      await refresh();
+    } catch (e: any) { setError(e?.message || 'Failed to create user'); }
+    finally { setBusy(false); }
+  };
+
   const useCurrentProject = () => {
     const p = useStudio.getState().project;
     setProjectJson(JSON.stringify(p, null, 2));
@@ -170,6 +184,29 @@ export function AdminPage() {
           <div className="admin-stat-card"><span>Published</span><strong>{templates.length}</strong></div>
           <div className="admin-stat-card"><span>Pending</span><strong>{pending.length}</strong></div>
           <div className="admin-stat-card"><span>Total Uses</span><strong>{totalUses}</strong></div>
+        </section>
+
+        <section className="admin-section">
+          <h2>User Accounts ({users.length})</h2>
+          <div className="admin-form" style={{ marginBottom: 14 }}>
+            <div className="admin-row">
+              <input placeholder="Username" value={newUser.username} onChange={e => setNewUser({ ...newUser, username: e.target.value })} />
+              <input placeholder="Password" type="password" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} />
+              <button className="btn btn--sm" onClick={createUser} disabled={busy}>Create User</button>
+            </div>
+          </div>
+          <div className="admin-list">
+            {users.length === 0 && <div className="admin-empty">No users yet.</div>}
+            {users.map(u => (
+              <div className="admin-item" key={u.id} style={{ gridTemplateColumns: '1fr auto' }}>
+                <div className="admin-item__body">
+                  <strong>{u.username}</strong>
+                  <span>{new Date(u.createdAt).toLocaleString()}</span>
+                </div>
+                <span className="admin-badge">USER</span>
+              </div>
+            ))}
+          </div>
         </section>
 
         <section className="admin-section">

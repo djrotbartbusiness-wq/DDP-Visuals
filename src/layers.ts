@@ -2,6 +2,9 @@ import {
   type Behavior,
   type BehaviorSource,
   type BehaviorTarget,
+  type DetectionChannelConfig,
+  type DetectionPreset,
+  type DetectionSettings,
   type ImageLayer,
   type Layer,
   type LayerType,
@@ -16,10 +19,12 @@ import {
 import { PLACEHOLDER_LOGO } from './engine/templates';
 
 export const behaviorSourceLabel: Record<BehaviorSource, string> = {
-  bass: 'Bass',
   kick: 'Kick',
+  bass: 'Bass',
+  snare: 'Snare',
+  low: 'Low',
   mid: 'Mids',
-  treble: 'Highs',
+  high: 'Highs',
   volume: 'Volume',
   beat: 'Beat',
   band: 'Band',
@@ -200,6 +205,38 @@ export function createLayer(type: LayerType): Layer {
     default:
       return createTextLayer();
   }
+}
+
+const DEFAULT_CHANNEL: DetectionChannelConfig = {
+  sensitivity: 60, threshold: 0.08, attack: 0.7, release: 0.25, smoothing: 0.2, noiseGate: 0.03, minTrigger: 0.05, cooldownMs: 90,
+};
+
+export const DETECTION_PRESETS: Record<Exclude<DetectionPreset, 'custom'>, Partial<DetectionChannelConfig>> = {
+  'very-low': { sensitivity: 25, threshold: 0.18, noiseGate: 0.08, smoothing: 0.35 },
+  low: { sensitivity: 40, threshold: 0.13, noiseGate: 0.05, smoothing: 0.28 },
+  normal: { sensitivity: 60, threshold: 0.08, noiseGate: 0.03, smoothing: 0.2 },
+  high: { sensitivity: 75, threshold: 0.05, noiseGate: 0.02, smoothing: 0.14 },
+  'very-high': { sensitivity: 88, threshold: 0.03, noiseGate: 0.012, smoothing: 0.1 },
+  ultra: { sensitivity: 96, threshold: 0.015, noiseGate: 0.006, smoothing: 0.07 },
+};
+
+export function defaultDetectionSettings(): DetectionSettings {
+  return {
+    preset: 'normal',
+    kick: { ...DEFAULT_CHANNEL, cooldownMs: 120, threshold: 0.09 },
+    bass: { ...DEFAULT_CHANNEL, cooldownMs: 60, release: 0.18, smoothing: 0.28 },
+    snare: { ...DEFAULT_CHANNEL, cooldownMs: 110, threshold: 0.1 },
+    low: { ...DEFAULT_CHANNEL, smoothing: 0.25 },
+    mid: { ...DEFAULT_CHANNEL },
+    high: { ...DEFAULT_CHANNEL, sensitivity: 65, threshold: 0.06 },
+  };
+}
+
+export function applyDetectionPreset(settings: DetectionSettings, preset: DetectionPreset): DetectionSettings {
+  if (preset === 'custom') return { ...settings, preset };
+  const p = DETECTION_PRESETS[preset];
+  const apply = (c: DetectionChannelConfig) => ({ ...c, ...p });
+  return { preset, kick: apply(settings.kick), bass: apply(settings.bass), snare: apply(settings.snare), low: apply(settings.low), mid: apply(settings.mid), high: apply(settings.high) };
 }
 
 export function cloneLayer(layer: Layer): Layer {

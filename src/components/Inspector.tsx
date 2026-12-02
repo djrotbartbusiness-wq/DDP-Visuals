@@ -24,7 +24,7 @@ import type {
   TextLayer,
 } from '../types';
 import { behaviorSourceLabel, behaviorTargetLabel, layerTypeLabel } from '../layers';
-import { fileToImage } from '../engine/media';
+import { audioEngine, fileToImage } from '../engine/media';
 import {
   ColorField,
   Divider,
@@ -42,12 +42,41 @@ const CONFIG_PRESETS = [
 ] as const;
 
 const sources: Array<{ value: BehaviorSource; label: string }> = (
-  ['bass', 'kick', 'mid', 'treble', 'volume', 'beat', 'band'] as BehaviorSource[]
-).map((v) => ({ value: v, label: behaviorSourceLabel[v] }));
+  ['kick', 'bass', 'snare', 'low', 'mid', 'high', 'volume', 'beat', 'band'] as BehaviorSource[]
+).map((v) => ({ value: v, label: behaviorSourceLabel[v] ?? v }));
 
 const targets: Array<{ value: BehaviorTarget; label: string }> = (
   ['scale', 'rotation', 'x', 'y', 'opacity', 'glow', 'intensity', 'hue'] as BehaviorTarget[]
 ).map((v) => ({ value: v, label: behaviorTargetLabel[v] }));
+
+function LiveDetectionMonitor() {
+  const [levels, setLevels] = useState({ kick: 0, bass: 0, snare: 0, low: 0, mid: 0, high: 0, volume: 0 });
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const f = audioEngine.sample(performance.now() / 1000);
+      setLevels({ kick: f.kick, bass: f.bass, snare: f.snare, low: f.low, mid: f.mid, high: f.high, volume: f.volume });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const rows: Array<[string, number, string]> = [
+    ['Kick', levels.kick, '#ff6b6b'], ['Bass', levels.bass, '#ffa94d'], ['Snare', levels.snare, '#ffd43b'],
+    ['Low', levels.low, '#69db7c'], ['Mid', levels.mid, '#4dabf7'], ['High', levels.high, '#da77f2'], ['Volume', levels.volume, '#e9ecef'],
+  ];
+  return (
+    <div className="detection-monitor">
+      {rows.map(([label, v, color]) => (
+        <div key={label} className="detection-monitor__row">
+          <span>{label}</span>
+          <div className="detection-monitor__bar"><i style={{ width: `${Math.round(v * 100)}%`, background: color }} /></div>
+          <em>{Math.round(v * 100)}%</em>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function Inspector({ onClose }: { onClose?: () => void }) {
   const project = useStudio((s) => s.project);
@@ -132,6 +161,9 @@ export function Inspector({ onClose }: { onClose?: () => void }) {
                 project-wide settings.
               </p>
             </div>
+
+            <Divider label="Live detection" />
+            <LiveDetectionMonitor />
 
             <Divider label="Canvas format" />
             <div className="preset-grid">

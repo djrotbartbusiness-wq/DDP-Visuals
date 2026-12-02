@@ -4,18 +4,17 @@ interface WorkerDone {
   type: 'done';
   frames: number;
   spectrum: Float32Array;
-  bass: Float32Array;
   kick: Float32Array;
+  bass: Float32Array;
+  snare: Float32Array;
+  low: Float32Array;
   mid: Float32Array;
+  high: Float32Array;
   treble: Float32Array;
   volume: Float32Array;
   beat: Float32Array;
 }
 
-/**
- * Analyze an AudioBuffer segment into per-video-frame spectrum data.
- * Runs in a worker so the studio stays responsive.
- */
 export function analyzeAudio(
   buffer: AudioBuffer,
   start: number,
@@ -46,9 +45,12 @@ export function analyzeAudio(
           fps,
           frames: data.frames,
           spectrum: data.spectrum,
-          bass: data.bass,
           kick: data.kick,
+          bass: data.bass,
+          snare: data.snare,
+          low: data.low,
           mid: data.mid,
+          high: data.high,
           treble: data.treble,
           volume: data.volume,
           beat: data.beat,
@@ -60,13 +62,7 @@ export function analyzeAudio(
       reject(new Error(err.message || 'Audio analysis failed'));
     };
     worker.postMessage(
-      {
-        channels,
-        sampleRate: buffer.sampleRate,
-        start,
-        end,
-        fps,
-      },
+      { channels, sampleRate: buffer.sampleRate, start, end, fps },
       channels.map((c) => c.buffer),
     );
   });
