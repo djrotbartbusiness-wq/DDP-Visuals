@@ -58,8 +58,8 @@ export function AdminPage() {
       const msg = e?.message || 'Login failed';
       if (msg === 'Failed to fetch') {
         setError('Cannot reach server API. Start the server with: npm start, then open the app on that server URL.');
-      } else if (msg.includes('404')) {
-        setError('Admin API not found (404). You are likely on a static/dev preview without the backend. Run: npm run build && npm start, then open http://localhost:4177/#/admin');
+      } else if (msg.includes('404') || msg.includes('405')) {
+        setError(`Server API not reachable (${msg.includes('405') ? '405' : '404'}). Deploy/run the Node server so /api/* routes are handled by server.mjs.`);
       } else {
         setError(msg);
       }
@@ -147,8 +147,6 @@ export function AdminPage() {
         <div className="admin-card admin-card--login">
           <Brand />
           <h1>Admin Access</h1>
-          <p>Secret admin login for template management. Default: <strong>rotbart01</strong> / <strong>rotbart01</strong></p>
-          <p style={{ fontSize: 12, color: '#778' }}>Requires the Node server API (`npm run build && npm start`).</p>
           {error && <div className="admin-error">{error}</div>}
           <form onSubmit={(e) => { e.preventDefault(); void doLogin(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <label>Username<input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" /></label>
