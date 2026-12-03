@@ -3784,3 +3784,8 @@ canvas {
 
 .stage__quality { background: rgba(255,255,255,.06); color: #e5e7eb; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 4px 8px; font-size: 12px; height: 30px; }
 .stage__quality option { color: #111; }
+
+.stage--fullscreen { position: fixed !important; inset: 0; z-index: 9999; background: #050607; padding: 16px; border-radius: 0 !important; }
+.stage--fullscreen .stage__workspace { height: calc(100vh - 90px); }
+.stage__close-fullscreen { position: absolute; top: 14px; right: 14px; z-index: 10000; width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.stage__close-fullscreen:hover { background: rgba(255,255,255,.12); }

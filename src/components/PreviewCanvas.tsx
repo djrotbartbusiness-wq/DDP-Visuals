@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Maximize2, MousePointer2, Scan, ZoomIn, ZoomOut } from 'lucide-react';
+import { Maximize2, Minimize2, MousePointer2, Scan, ZoomIn, ZoomOut, X } from 'lucide-react';
 import { VisualRenderer } from '../engine/Renderer';
 import { audioEngine } from '../engine/media';
 import { syntheticFrame } from '../audio/synth';
@@ -53,6 +53,7 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
   const [fit, setFit] = useState<'contain' | 'cover'>('contain');
   const [showWatermark, setShowWatermark] = useState(true);
   const [frame, setFrame] = useState({ w: 640, h: 360 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const project = useStudio((s) => s.project);
   const selectedId = useStudio((s) => s.selectedId);
@@ -68,6 +69,15 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
     qualityRef.current = quality;
     resizeRef.current();
   }, [quality]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsFullscreen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullscreen]);
+
+  useEffect(() => { resizeRef.current(); }, [isFullscreen]);
   useEffect(() => {
     playingRef.current = playing;
   }, [playing]);
@@ -147,7 +157,8 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
         renderer.setSize(base.w, base.h);
         return;
       }
-      const scale = dprBase;
+      const scale =
+        q === 'low' ? 0.5 : q === 'medium' ? 0.72 : q === 'high' ? Math.min(1.5, dprBase * 1.25) : dprBase;
       base.w = Math.max(2, Math.round(rect.width * scale));
       base.h = Math.max(2, Math.round(rect.height * scale));
       currentScale = 1;
@@ -293,7 +304,12 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
   }
 
   return (
-    <div className="stage">
+    <div className={`stage ${isFullscreen ? 'stage--fullscreen' : ''}`}>
+      {isFullscreen && (
+        <button className="stage__close-fullscreen" onClick={() => setIsFullscreen(false)} title="Exit fullscreen (Esc)">
+          <X size={18} />
+        </button>
+      )}
       <div className="stage__toolbar">
         <span className="stage__badge">
           <i />
@@ -307,9 +323,12 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
             className="stage__quality"
             value={quality}
             onChange={(e) => setQuality(e.target.value as any)}
-            title="Preview resolution"
+            title="Preview quality / resolution"
           >
             <option value="auto">Auto</option>
+            <option value="low">Low Graphics</option>
+            <option value="medium">Medium Graphics</option>
+            <option value="high">High Graphics</option>
             <option value="360">360p</option>
             <option value="480">480p</option>
             <option value="720">720p</option>
@@ -339,6 +358,13 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
             title="Reset view"
           >
             <Maximize2 size={14} />
+          </button>
+          <button
+            className={`icon-btn ${isFullscreen ? 'is-on' : ''}`}
+            onClick={() => setIsFullscreen(f => !f)}
+            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen preview'}
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
         </div>
       </div>

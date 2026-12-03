@@ -162,7 +162,7 @@ const background = (patch: Partial<Project['background']> = {}) => ({
   imageOpacity: 1,
   bloom: 1,
   bloomThreshold: 0.62,
-  grain: 0.05,
+  grain: 0,
   vignette: 0.55,
   zoom: 1,
   offsetX: 0,
