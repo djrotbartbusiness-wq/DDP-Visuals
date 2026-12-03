@@ -46,6 +46,7 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
   const watermarkRef = useRef(true);
   const fitRef = useRef<'contain' | 'cover'>('contain');
   const dragRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const resizeRef = useRef<() => void>(() => {});
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [fps, setFps] = useState(60);
@@ -57,6 +58,7 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
   const selectedId = useStudio((s) => s.selectedId);
   const playing = useStudio((s) => s.playing);
   const quality = useStudio((s) => s.quality);
+  const setQuality = useStudio((s) => s.setQuality);
   const hasAudio = useStudio((s) => s.hasAudio);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
   }, [project]);
   useEffect(() => {
     qualityRef.current = quality;
+    resizeRef.current();
   }, [quality]);
   useEffect(() => {
     playingRef.current = playing;
@@ -135,15 +138,24 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
     const resize = () => {
       const rect = host.getBoundingClientRect();
       const q = qualityRef.current;
-      const scale =
-        q === 'low' ? 0.5 : q === 'medium' ? 0.72 : q === 'high' ? Math.min(1.4, dprBase) : dprBase;
+      const fixedH = { '360': 360, '480': 480, '720': 720, '1080': 1080, '2160': 2160 }[q as string];
+      if (fixedH) {
+        const aspect = (projectRef.current.designWidth || 16) / (projectRef.current.designHeight || 9);
+        base.w = Math.max(2, Math.round(fixedH * aspect));
+        base.h = fixedH;
+        currentScale = 1;
+        renderer.setSize(base.w, base.h);
+        return;
+      }
+      const scale = dprBase;
       base.w = Math.max(2, Math.round(rect.width * scale));
       base.h = Math.max(2, Math.round(rect.height * scale));
       currentScale = 1;
       renderer.setSize(base.w, base.h);
     };
+    resizeRef.current = resize;
     resize();
-    const ro = new ResizeObserver(resize);
+    const ro = new ResizeObserver(() => resizeRef.current());
     ro.observe(host);
     const io = new IntersectionObserver((entries) => {
       visible = entries[0]?.isIntersecting ?? true;
@@ -291,6 +303,19 @@ export function PreviewCanvas({ onOpenExport }: { onOpenExport: () => void }) {
           {project.designWidth} × {project.designHeight}
         </span>
         <div className="stage__tools">
+          <select
+            className="stage__quality"
+            value={quality}
+            onChange={(e) => setQuality(e.target.value as any)}
+            title="Preview resolution"
+          >
+            <option value="auto">Auto</option>
+            <option value="360">360p</option>
+            <option value="480">480p</option>
+            <option value="720">720p</option>
+            <option value="1080">1080p</option>
+            <option value="2160">4K</option>
+          </select>
           <button
             className={`icon-btn ${fit === 'cover' ? 'is-on' : ''}`}
             onClick={() => setFit(fit === 'cover' ? 'contain' : 'cover')}

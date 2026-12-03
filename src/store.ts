@@ -11,7 +11,7 @@ import { cloneProject, templateById, TEMPLATES } from './engine/templates';
 import { cloneLayer, createLayer, defaultDetectionSettings } from './layers';
 import { loadProject } from './storage';
 
-export type PreviewQuality = 'auto' | 'high' | 'medium' | 'low';
+export type PreviewQuality = 'auto' | '360' | '480' | '720' | '1080' | '2160';
 
 let lastHistoryKey = '';
 let lastHistoryAt = 0;

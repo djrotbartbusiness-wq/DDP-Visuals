@@ -3781,3 +3781,6 @@ canvas {
 .detection-channel[open] summary { margin-bottom:10px; }
 
 .login-popover__success { background: rgba(80,200,120,.14) !important; border-color: rgba(80,200,120,.35) !important; color: #b7f0c8 !important; }
+
+.stage__quality { background: rgba(255,255,255,.06); color: #e5e7eb; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 4px 8px; font-size: 12px; height: 30px; }
+.stage__quality option { color: #111; }
