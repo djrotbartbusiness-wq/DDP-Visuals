@@ -47,6 +47,7 @@ export function HomePage() {
   const [usage, setUsage] = useState<Record<string, number>>({});
   const [totalVisitors, setTotalVisitors] = useState<number | null>(null);
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
+  const [statsOk, setStatsOk] = useState<boolean | null>(null);
 
   useEffect(() => { document.title = 'DD PROD VISUALS — Music Visualizer Studio'; }, []);
 
@@ -55,7 +56,7 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
-    const load = () => fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => { if (d) { if (typeof d.totalVisitors === 'number') setTotalVisitors(d.totalVisitors); if (typeof d.totalUsers === 'number') setTotalUsers(d.totalUsers); } }).catch(() => {});
+    const load = () => fetch('/api/stats').then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(d => { if (d) { if (typeof d.totalVisitors === 'number') setTotalVisitors(d.totalVisitors); if (typeof d.totalUsers === 'number') setTotalUsers(d.totalUsers); setStatsOk(true); } }).catch(() => setStatsOk(false));
     load();
     const t = window.setInterval(load, 15000);
     return () => window.clearInterval(t);
@@ -118,6 +119,7 @@ export function HomePage() {
                 <div><strong>{totalVisitors ?? '-'}</strong><span>total visitors</span></div>
                 <div><strong>{totalUsers ?? '-'}</strong><span>total users</span></div>
               </div>
+              {statsOk === false && <div style={{ marginTop: 8, fontSize: 12, color: '#ff9b9b' }}>Live stats unavailable — server API not reachable.</div>}
             </div>
 
             <div className="hero__visual">
