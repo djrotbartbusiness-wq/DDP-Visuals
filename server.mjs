@@ -89,7 +89,7 @@ app.post('/api/presence', async (req, res) => {
          ON CONFLICT (id) DO UPDATE SET last_seen = EXCLUDED.last_seen`,
         [id, now, now],
       );
-      const r = await q('SELECT COUNT(*)::bigint AS c FROM visitors');
+      const r = await q('SELECT COUNT(*) AS c FROM visitors');
       totalVisitors = Number(r.rows[0]?.c || 0);
     } catch (e) { console.error('[presence] db', e.message); }
   }
@@ -100,7 +100,7 @@ app.get('/api/stats', async (_req, res) => {
   cleanupOnline();
   let totalVisitors = 0;
   if (dbReady()) {
-    try { const r = await q('SELECT COUNT(*)::bigint AS c FROM visitors'); totalVisitors = Number(r.rows[0]?.c || 0); }
+    try { const r = await q('SELECT COUNT(*) AS c FROM visitors'); totalVisitors = Number(r.rows[0]?.c || 0); }
     catch (e) { console.error('[stats]', e.message); }
   }
   res.json({ ok: true, online: onlineById.size, totalVisitors });
@@ -294,7 +294,7 @@ app.post('/api/user/projects', async (req, res) => {
       `INSERT INTO user_projects(id, user_id, name, project, thumbnail, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, project=EXCLUDED.project, thumbnail=COALESCE(EXCLUDED.thumbnail, user_projects.thumbnail), updated_at=EXCLUDED.updated_at`,
-      [pid, auth.user.id, pname, project, thumbnail || null, now]
+      [pid, auth.user.id, pname, JSON.stringify(project), thumbnail || null, now]
     );
     res.json({ ok: true, project: { id: pid, name: pname, updatedAt: now, thumbnail: thumbnail || null } });
   } catch (e) { console.error('[save project]', e); res.status(500).json({ error: 'Failed to save project' }); }
@@ -308,7 +308,8 @@ app.get('/api/user/projects/:id', async (req, res) => {
     const r = await q('SELECT id, name, project, thumbnail, updated_at FROM user_projects WHERE id=$1 AND user_id=$2', [id, auth.user.id]);
     const item = r.rows[0];
     if (!item) { res.status(404).json({ error: 'Not found' }); return; }
-    res.json({ project: { id: item.id, name: item.name, project: item.project, thumbnail: item.thumbnail || null, updatedAt: Number(item.updated_at) } });
+    const proj = typeof item.project === 'string' ? JSON.parse(item.project) : item.project;
+    res.json({ project: { id: item.id, name: item.name, project: proj, thumbnail: item.thumbnail || null, updatedAt: Number(item.updated_at) } });
   } catch (e) { console.error('[get project]', e); res.status(500).json({ error: 'Failed to load project' }); }
 });
 
