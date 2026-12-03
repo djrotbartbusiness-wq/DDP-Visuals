@@ -43,8 +43,9 @@ export function UserAuth() {
     setMsg('');
     try {
       await login(username.trim(), password);
-      setOpen(false); setUsername(''); setPassword('');
-    } catch (e: any) { setMsg(e?.message || 'Login failed'); }
+      setMsg('Login successful!');
+      setTimeout(() => { setOpen(false); setUsername(''); setPassword(''); setMsg(''); }, 700);
+    } catch (e: any) { setMsg(e?.message || 'Invalid username or password'); }
   };
 
   const saveCurrent = async () => {
@@ -93,7 +94,7 @@ export function UserAuth() {
           {open && (
             <div className="login-popover">
               <div className="login-popover__title">Login</div>
-              {(msg || error) && <div className="login-popover__error">{msg || error}</div>}
+              {(msg || error) && <div className={`login-popover__error ${msg === 'Login successful!' ? 'login-popover__success' : ''}`}>{msg || error}</div>}
               <form onSubmit={submit} className="login-popover__form">
                 <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" autoComplete="username" autoFocus />
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" />
