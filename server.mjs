@@ -136,11 +136,12 @@ app.post('/api/presence', async (req, res) => {
 app.get('/api/stats', async (_req, res) => {
   cleanupOnline();
   let totalVisitors = 0;
+  let totalUsers = 0;
   if (dbReady()) {
-    try { const r = await q('SELECT COUNT(*) AS c FROM visitors'); totalVisitors = Number(r.rows[0]?.c || 0); }
-    catch (e) { console.error('[stats]', e.message); }
+    try { const r = await q('SELECT COUNT(*) AS c FROM visitors'); totalVisitors = Number(r.rows[0]?.c || 0); } catch (e) { console.error('[stats]', e.message); }
+    try { const r = await q('SELECT COUNT(*) AS c FROM users'); totalUsers = Number(r.rows[0]?.c || 0); } catch (e) { console.error('[stats]', e.message); }
   }
-  res.json({ ok: true, online: onlineById.size, totalVisitors });
+  res.json({ ok: true, online: onlineById.size, totalVisitors, totalUsers });
 });
 
 async function checkAdminDb(username, password) {

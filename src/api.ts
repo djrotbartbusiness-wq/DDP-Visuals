@@ -134,7 +134,7 @@ export async function sendPresence(id: string) {
 }
 
 export async function fetchStats() {
-  return j<{ ok: boolean; online: number; totalVisitors: number }>(await fetch('/api/stats'));
+  return j<{ ok: boolean; online: number; totalVisitors: number; totalUsers: number }>(await fetch('/api/stats'));
 }
 
 export async function adminListUsers(token: string) {

@@ -46,6 +46,7 @@ export function HomePage() {
   const [community, setCommunity] = useState<CommunityTemplate[]>([]);
   const [usage, setUsage] = useState<Record<string, number>>({});
   const [totalVisitors, setTotalVisitors] = useState<number | null>(null);
+  const [totalUsers, setTotalUsers] = useState<number | null>(null);
 
   useEffect(() => { document.title = 'DD PROD VISUALS — Music Visualizer Studio'; }, []);
 
@@ -54,7 +55,7 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
-    const load = () => fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.totalVisitors === 'number') setTotalVisitors(d.totalVisitors); }).catch(() => {});
+    const load = () => fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => { if (d) { if (typeof d.totalVisitors === 'number') setTotalVisitors(d.totalVisitors); if (typeof d.totalUsers === 'number') setTotalUsers(d.totalUsers); } }).catch(() => {});
     load();
     const t = window.setInterval(load, 15000);
     return () => window.clearInterval(t);
@@ -114,7 +115,8 @@ export function HomePage() {
               <div className="hero__stats">
                 <div><strong>60</strong><span>fps realtime preview</span></div>
                 <div><strong>4K</strong><span>hardware-fast export</span></div>
-                <div><strong>{totalVisitors ?? '—'}</strong><span>total visitors</span></div>
+                <div><strong>{totalVisitors ?? '-'}</strong><span>total visitors</span></div>
+                <div><strong>{totalUsers ?? '-'}</strong><span>total users</span></div>
               </div>
             </div>
 
