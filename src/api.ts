@@ -53,8 +53,11 @@ export async function publishTemplate(payload: { name: string; creator: string; 
 
 export interface UserInfo { id: string; username: string; }
 
-export async function userRegister(username: string, password: string) {
-  return j<{ ok: boolean; token: string; user: UserInfo }>(await fetch('/api/user/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }));
+export async function userRegister(username: string, password: string, email: string) {
+  return j<{ ok: boolean; needsConfirmation?: boolean; message?: string; token?: string; user?: UserInfo }>(await fetch('/api/user/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, email }) }));
+}
+export async function userConfirm(token: string) {
+  return j<{ ok: boolean; message?: string }>(await fetch('/api/user/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }));
 }
 export async function userLogin(username: string, password: string) {
   return j<{ ok: boolean; token: string; user: UserInfo }>(await fetch('/api/user/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }));

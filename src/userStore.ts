@@ -8,7 +8,7 @@ interface UserState {
   error: string | null;
   init: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
-  register: (username: string, password: string) => Promise<void>;
+  register: (username: string, password: string, email: string) => Promise<{ needsConfirmation?: boolean; message?: string }>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -40,12 +40,21 @@ export const useUser = create<UserState>((set, get) => ({
       throw e;
     }
   },
-  register: async (username, password) => {
+  register: async (username, password, email) => {
     set({ loading: true, error: null });
     try {
-      const r = await userRegister(username, password);
-      setUserToken(r.token);
-      set({ user: r.user, token: r.token, loading: false });
+      const r = await userRegister(username, password, email);
+      if (r.needsConfirmation) {
+        set({ loading: false, error: null });
+        return { needsConfirmation: true, message: r.message };
+      }
+      if (r.token && r.user) {
+        setUserToken(r.token);
+        set({ user: r.user, token: r.token, loading: false });
+      } else {
+        set({ loading: false });
+      }
+      return { needsConfirmation: !!r.needsConfirmation, message: r.message };
     } catch (e: any) {
       set({ loading: false, error: e?.message || 'Register failed' });
       throw e;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogIn, LogOut, User, FolderOpen, Save, Trash2 } from 'lucide-react';
 import { useUser } from '../userStore';
-import { deleteUserProject, getUserProject, listUserProjects, saveUserProject } from '../api';
+import { deleteUserProject, getUserProject, listUserProjects, saveUserProject, userConfirm } from '../api';
 import { useStudio, normalizeProject } from '../store';
 import { generateThumbnail } from '../thumbnail';
 
@@ -10,10 +10,13 @@ export function UserAuth() {
   const loading = useUser(s => s.loading);
   const error = useUser(s => s.error);
   const login = useUser(s => s.login);
+  const register = useUser(s => s.register);
   const logout = useUser(s => s.logout);
   const clearError = useUser(s => s.clearError);
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projects, setProjects] = useState<Array<{ id: string; name: string; updatedAt: number; thumbnail: string | null }>>([]);
@@ -38,14 +41,31 @@ export function UserAuth() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mousedown', onDown); };
   }, [open]);
 
+  useEffect(() => {
+    const h = window.location.hash || '';
+    const m = h.match(/[?&]token=([^&]+)/);
+    if (h.startsWith('#/confirm') && m) {
+      const token = decodeURIComponent(m[1]);
+      setOpen(true); setMode('login'); setMsg('Confirming email...');
+      userConfirm(token).then(r => { setMsg(r.message || 'Email confirmed. You can now log in.'); window.location.hash = '#/'; })
+        .catch(e => setMsg(e?.message || 'Confirmation failed'));
+    }
+  }, []);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg('');
     try {
-      await login(username.trim(), password);
-      setMsg('Login successful!');
-      setTimeout(() => { setOpen(false); setUsername(''); setPassword(''); setMsg(''); }, 700);
-    } catch (e: any) { setMsg(e?.message || 'Invalid username or password'); }
+      if (mode === 'register') {
+        const r = await register(username.trim(), password, email.trim());
+        setMsg(r.message || 'Account created. Check your email to confirm your account.');
+        if (!r.needsConfirmation) { setTimeout(() => { setOpen(false); setUsername(''); setPassword(''); setEmail(''); setMsg(''); }, 700); }
+      } else {
+        await login(username.trim(), password);
+        setMsg('Login successful!');
+        setTimeout(() => { setOpen(false); setUsername(''); setPassword(''); setEmail(''); setMsg(''); }, 700);
+      }
+    } catch (e: any) { setMsg(e?.message || (mode === 'register' ? 'Registration failed' : 'Invalid username or password')); }
   };
 
   const saveCurrent = async () => {
@@ -93,13 +113,17 @@ export function UserAuth() {
           <button className="btn btn--ghost btn--sm" onClick={() => { clearError(); setMsg(''); setOpen(v => !v); }}><LogIn size={14} /> Login</button>
           {open && (
             <div className="login-popover">
-              <div className="login-popover__title">Login</div>
-              {(msg || error) && <div className={`login-popover__error ${msg === 'Login successful!' ? 'login-popover__success' : ''}`}>{msg || error}</div>}
+              <div className="login-popover__title">{mode === 'login' ? 'Login' : 'Create Account'}</div>
+              {(msg || error) && <div className={`login-popover__error ${(msg === 'Login successful!' || msg?.includes('Check your email') || msg?.includes('confirmed')) ? 'login-popover__success' : ''}`}>{msg || error}</div>}
               <form onSubmit={submit} className="login-popover__form">
                 <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" autoComplete="username" autoFocus />
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" />
-                <button className="btn btn--sm" type="submit" disabled={loading}>{loading ? '...' : 'Login'}</button>
+                {mode === 'register' && <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" autoComplete="email" />}
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+                <button className="btn btn--sm" type="submit" disabled={loading}>{loading ? '...' : (mode === 'login' ? 'Login' : 'Create Account')}</button>
               </form>
+              <button className="link-btn" style={{ marginTop: 8, fontSize: 12, color: '#9aa', background: 'none', border: 'none', cursor: 'pointer' }} onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setMsg(''); clearError(); }}>
+                {mode === 'login' ? 'Need an account? Create one' : 'Already have an account? Login'}
+              </button>
             </div>
           )}
         </div>

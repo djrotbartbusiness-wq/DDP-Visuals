@@ -53,10 +53,20 @@ export async function initDb() {
           CREATE TABLE IF NOT EXISTS users (
             id VARCHAR(64) PRIMARY KEY,
             username VARCHAR(191) UNIQUE NOT NULL,
+            email VARCHAR(191) NULL,
             password TEXT NOT NULL,
+            email_verified TINYINT(1) NOT NULL DEFAULT 0,
+            confirm_token VARCHAR(191) NULL,
+            confirm_exp BIGINT NULL,
             created_at BIGINT NOT NULL
           )
         `);
+        for (const sql of [
+          "ALTER TABLE users ADD COLUMN email VARCHAR(191) NULL",
+          "ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0",
+          "ALTER TABLE users ADD COLUMN confirm_token VARCHAR(191) NULL",
+          "ALTER TABLE users ADD COLUMN confirm_exp BIGINT NULL",
+        ]) { try { await conn.query(sql); } catch {} }
         await conn.query(`
           CREATE TABLE IF NOT EXISTS user_sessions (
             token VARCHAR(191) PRIMARY KEY,
@@ -101,12 +111,16 @@ export async function initDb() {
         // Seed user account if not exists
         const [urows] = await conn.query('SELECT id FROM users WHERE username = ? LIMIT 1', ['remix']);
         if (!Array.isArray(urows) || urows.length === 0) {
-          await conn.query('INSERT INTO users(id, username, password, created_at) VALUES (?,?,?,?)', [
+          await conn.query('INSERT INTO users(id, username, email, password, email_verified, created_at) VALUES (?,?,?,?,?,?)', [
             'usr_' + crypto.randomBytes(8).toString('hex'),
             'remix',
+            null,
             hashPassword('remix2026'),
+            1,
             Date.now(),
           ]);
+        } else {
+          try { await conn.query('UPDATE users SET email_verified=1 WHERE username=? AND (email_verified IS NULL OR email_verified=0) AND email IS NULL', ['remix']); } catch {}
         }
       } finally {
         conn.release();

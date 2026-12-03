@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import puppeteer from 'puppeteer-core';
+import nodemailer from 'nodemailer';
 import { initDb, q, dbReady } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,42 @@ function findChrome() {
 
 function uid(prefix = 'tpl') {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}${Date.now().toString(36).slice(-3)}`;
+}
+
+function appBaseUrl(req) {
+  const env = process.env.APP_URL || process.env.PUBLIC_URL;
+  if (env) return env.replace(/\/$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https');
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost');
+  return `${proto}://${host}`;
+}
+
+async function sendEmail({ to, subject, text, html }) {
+  const from = process.env.EMAIL_FROM || process.env.SMTP_FROM || 'no-reply@ddprodvisuals.app';
+  // SMTP
+  if (process.env.SMTP_HOST) {
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true',
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || '' } : undefined,
+    });
+    await transporter.sendMail({ from, to, subject, text, html });
+    return { ok: true, provider: 'smtp' };
+  }
+  // Generic HTTP email API (Wasmer/custom)
+  const apiUrl = process.env.EMAIL_API_URL || process.env.WASMER_EMAIL_API_URL;
+  if (apiUrl) {
+    const r = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(process.env.EMAIL_API_KEY ? { Authorization: `Bearer ${process.env.EMAIL_API_KEY}` } : {}) },
+      body: JSON.stringify({ from, to, subject, text, html }),
+    });
+    if (!r.ok) throw new Error(`Email API ${r.status}`);
+    return { ok: true, provider: 'http' };
+  }
+  console.log('[email:fallback]', { to, subject, text });
+  return { ok: false, provider: 'log' };
 }
 
 async function loadData() {
@@ -229,20 +266,49 @@ async function getUserFromReq(req) {
 
 app.post('/api/user/register', async (req, res) => {
   if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
-  const { username, password } = req.body || {};
+  const { username, password, email } = req.body || {};
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
+  const em = String(email || '').trim().toLowerCase();
   if (!/^[a-z0-9_-]{3,24}$/.test(u)) { res.status(400).json({ error: 'Username must be 3-24 chars: letters, numbers, _ -' }); return; }
-  if (p.length < 4) { res.status(400).json({ error: 'Password must be at least 4 characters' }); return; }
+  if (p.length < 6) { res.status(400).json({ error: 'Password must be at least 6 characters' }); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { res.status(400).json({ error: 'Valid email required' }); return; }
   try {
-    const exists = await q('SELECT id FROM users WHERE username=$1', [u]);
-    if (exists.rows[0]) { res.status(409).json({ error: 'Username already taken' }); return; }
-    const user = { id: uid('usr'), username: u, password: hashPassword(p), createdAt: Date.now() };
-    await q('INSERT INTO users(id, username, password, created_at) VALUES ($1,$2,$3,$4)', [user.id, user.username, user.password, user.createdAt]);
-    const token = crypto.randomBytes(24).toString('hex');
-    await q('INSERT INTO user_sessions(token, user_id, exp) VALUES ($1,$2,$3)', [token, user.id, Date.now() + 1000 * 60 * 60 * 24 * 30]);
-    res.json({ ok: true, token, user: { id: user.id, username: user.username } });
+    const exists = await q('SELECT id FROM users WHERE username=$1 OR email=$2', [u, em]);
+    if (exists.rows[0]) { res.status(409).json({ error: 'Username or email already in use' }); return; }
+    const id = uid('usr');
+    const confirmToken = crypto.randomBytes(24).toString('hex');
+    const confirmExp = Date.now() + 1000 * 60 * 60 * 24;
+    await q('INSERT INTO users(id, username, email, password, email_verified, confirm_token, confirm_exp, created_at) VALUES ($1,$2,$3,$4,0,$5,$6,$7)', [id, u, em, hashPassword(p), confirmToken, confirmExp, Date.now()]);
+    const base = appBaseUrl(req);
+    const confirmUrl = `${base}/#/confirm?token=${encodeURIComponent(confirmToken)}`;
+    try {
+      await sendEmail({
+        to: em,
+        subject: 'Confirm your DD PROD VISUALS account',
+        text: `Confirm your account: ${confirmUrl}\n\nThis link expires in 24 hours.`,
+        html: `<p>Confirm your DD PROD VISUALS account:</p><p><a href="${confirmUrl}">${confirmUrl}</a></p><p>This link expires in 24 hours.</p>`,
+      });
+    } catch (mailErr) {
+      console.error('[register-mail]', mailErr.message);
+      // Keep account; user can request resend later - for now return success with note
+    }
+    res.json({ ok: true, needsConfirmation: true, message: 'Account created. Check your email to confirm your account.' });
   } catch (e) { console.error('[register]', e); res.status(500).json({ error: 'Registration failed' }); }
+});
+
+app.post('/api/user/confirm', async (req, res) => {
+  if (!dbReady()) { res.status(503).json({ error: 'Database not ready' }); return; }
+  const token = String((req.body || {}).token || req.query.token || '');
+  if (!token) { res.status(400).json({ error: 'Token required' }); return; }
+  try {
+    const r = await q('SELECT id, confirm_exp FROM users WHERE confirm_token=$1', [token]);
+    const user = r.rows[0];
+    if (!user) { res.status(400).json({ error: 'Invalid or expired confirmation link' }); return; }
+    if (Number(user.confirm_exp || 0) < Date.now()) { res.status(400).json({ error: 'Confirmation link expired' }); return; }
+    await q('UPDATE users SET email_verified=1, confirm_token=NULL, confirm_exp=NULL WHERE id=$1', [user.id]);
+    res.json({ ok: true, message: 'Email confirmed. You can now log in.' });
+  } catch (e) { console.error('[confirm]', e); res.status(500).json({ error: 'Confirmation failed' }); }
 });
 
 app.post('/api/user/login', async (req, res) => {
@@ -251,9 +317,11 @@ app.post('/api/user/login', async (req, res) => {
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
   try {
-    const r = await q('SELECT id, username, password FROM users WHERE username=$1', [u]);
+    const r = await q('SELECT id, username, password, email_verified, email FROM users WHERE username=$1', [u]);
     const user = r.rows[0];
     if (!user || !verifyPassword(p, user.password)) { res.status(401).json({ error: 'Invalid username or password' }); return; }
+    const verified = Number(user.email_verified) === 1 || !user.email;
+    if (!verified) { res.status(403).json({ error: 'Please confirm your email before logging in.' }); return; }
     const token = crypto.randomBytes(24).toString('hex');
     await q('INSERT INTO user_sessions(token, user_id, exp) VALUES ($1,$2,$3)', [token, user.id, Date.now() + 1000 * 60 * 60 * 24 * 30]);
     res.json({ ok: true, token, user: { id: user.id, username: user.username } });
