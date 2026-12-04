@@ -416,16 +416,25 @@ uniform float u_twinkle;
 uniform float u_intensity;
 uniform float u_alpha;
 uniform int u_mode;
+uniform float u_dir;
+uniform float u_dirRand;
+uniform float u_tail;
+uniform float u_beat;
+uniform float u_beatReact;
 out float v_alpha;
 out float v_mix;
 out float v_twinkle;
+out vec2 v_dir;
+out float v_tail;
 void main() {
   float seed = a_seed;
-  vec3 pos3 = vec3(0.0);
   vec2 offset = vec2(0.0);
   float sizePx = 1.0;
   float alpha = 1.0;
   float twinkle = 1.0;
+  float randAng = (fract(seed * 17.3) - 0.5) * 6.2831853 * u_dirRand;
+  vec2 dir = vec2(cos(u_dir + randAng), sin(u_dir + randAng));
+  float beatBoost = 1.0 + u_beat * u_beatReact * 1.2;
 
   if (u_mode == 0) {
     float phase = fract(seed * 7.31 + u_time * u_speed * 0.11 + seed * 0.03);
@@ -433,7 +442,8 @@ void main() {
     float ang = seed * 6.2831853 + u_time * u_speed * 0.1 * (0.4 + seed * 1.2);
     float rad = mix(0.08, 1.0, fract(seed * 13.7));
     offset = vec2(cos(ang), sin(ang) * 0.68) * rad * u_spread * u_designH * 0.35 / z;
-    sizePx = clamp(u_size * (1.0 / z) * u_scalePx * (0.65 + fract(seed * 7.7) * 0.9), 1.0, 64.0);
+    offset += dir * (phase * 120.0 * u_speed * (0.3 + seed));
+    sizePx = clamp(u_size * (1.0 / z) * u_scalePx * (0.65 + fract(seed * 7.7) * 0.9) * beatBoost, 1.0, 72.0);
     alpha = smoothstep(0.0, 0.14, phase) * (1.0 - smoothstep(0.9, 1.0, phase));
     alpha *= smoothstep(6.0, 0.8, z);
     twinkle = 0.6 + 0.4 * sin(u_time * (1.5 + seed * 9.0) + seed * 40.0);
@@ -441,20 +451,23 @@ void main() {
     float px = (fract(seed * 91.7) - 0.5) * 2.0 * u_spread * u_designH * 0.42;
     float py = (fract(seed * 57.3) - 0.5) * 2.0 * u_spread * u_designH * 0.28;
     offset = vec2(px, py);
+    offset += dir * sin(u_time * (0.25 + seed * 0.35) * u_speed + seed * 20.0) * 38.0 * u_speed;
     offset.x += sin(u_time * (0.14 + seed * 0.2) + seed * 20.0) * 14.0;
     offset.y += cos(u_time * (0.11 + seed * 0.16) + seed * 37.0) * 22.0;
-    sizePx = clamp(u_size * u_scalePx * (0.5 + seed * 0.9), 1.0, 40.0);
+    sizePx = clamp(u_size * u_scalePx * (0.5 + seed * 0.9) * beatBoost, 1.0, 56.0);
     alpha = 0.3 + 0.7 * (0.5 + 0.5 * sin(u_time * (0.7 + seed * 1.4) + seed * 60.0));
     twinkle = 0.55 + 0.45 * u_twinkle;
   }
 
-  alpha *= u_alpha * clamp(u_intensity, 0.2, 2.2);
+  alpha *= u_alpha * clamp(u_intensity, 0.2, 2.4);
   v_alpha = clamp(alpha, 0.0, 1.0);
   v_mix = fract(seed * 3.7);
   v_twinkle = mix(1.0, twinkle, u_twinkle);
+  v_dir = dir;
+  v_tail = u_tail;
   vec2 world = u_center + offset;
   gl_Position = vec4(world * u_ndcScale, 0.0, 1.0);
-  gl_PointSize = sizePx;
+  gl_PointSize = sizePx * (1.0 + u_tail * 0.8);
 }`;
 
 export const PARTICLE_FS = `#version 300 es
@@ -462,11 +475,17 @@ precision highp float;
 in float v_alpha;
 in float v_mix;
 in float v_twinkle;
+in vec2 v_dir;
+in float v_tail;
 out vec4 outColor;
 uniform vec3 u_color1;
 uniform vec3 u_color2;
 uniform float u_glow;
 uniform float u_hue;
+uniform float u_beat;
+uniform float u_beatHue;
+uniform sampler2D u_image;
+uniform int u_useImage;
 vec3 hueShift(vec3 c, float h) {
   const vec3 k = vec3(0.57735);
   float a = cos(h);
@@ -474,12 +493,25 @@ vec3 hueShift(vec3 c, float h) {
 }
 void main() {
   vec2 pc = gl_PointCoord - 0.5;
-  float d = length(pc) * 2.0;
+  // tail stretch along direction
+  float tail = v_tail * 1.8;
+  vec2 nd = normalize(v_dir + vec2(0.0001));
+  float along = dot(pc, nd);
+  float perp = dot(pc, vec2(-nd.y, nd.x));
+  float stretch = 1.0 + tail * 1.5;
+  vec2 q = vec2(perp, along / stretch);
+  float d = length(q) * 2.0;
   float core = pow(max(1.0 - d, 0.0), 2.2);
   float glow = exp(-d * 3.0) * u_glow;
-  vec3 col = hueShift(mix(u_color1, u_color2, v_mix), u_hue);
+  vec3 baseCol = hueShift(mix(u_color1, u_color2, v_mix), u_hue + u_beat * u_beatHue * 1.5);
   float light = (core * 1.2 + glow * 0.55) * v_alpha * v_twinkle;
-  outColor = vec4(col * light * 1.5, clamp(light, 0.0, 1.0));
+  vec4 col = vec4(baseCol * light * 1.5, clamp(light, 0.0, 1.0));
+  if (u_useImage == 1) {
+    vec4 tex = texture(u_image, gl_PointCoord);
+    col.rgb = mix(col.rgb, tex.rgb * (0.8 + light), 0.75);
+    col.a *= tex.a;
+  }
+  outColor = col;
 }`;
 
 export const BRIGHT_FS = `#version 300 es

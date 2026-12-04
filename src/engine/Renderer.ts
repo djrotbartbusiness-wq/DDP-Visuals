@@ -215,6 +215,7 @@ export class VisualRenderer {
     this.programs.particles = this.makeProgram(PARTICLE_VS, PARTICLE_FS, [
       'u_center', 'u_ndcScale', 'u_time', 'u_speed', 'u_spread', 'u_size', 'u_scalePx', 'u_designH',
       'u_twinkle', 'u_intensity', 'u_alpha', 'u_mode', 'u_color1', 'u_color2', 'u_glow', 'u_hue',
+      'u_dir', 'u_dirRand', 'u_tail', 'u_beat', 'u_beatReact', 'u_beatHue', 'u_image', 'u_useImage',
     ]);
     this.programs.bright = this.makeProgram(FULLSCREEN_VS, BRIGHT_FS, ['u_tex', 'u_threshold']);
     this.programs.blur = this.makeProgram(FULLSCREEN_VS, BLUR_FS, ['u_tex', 'u_texel', 'u_dir']);
@@ -619,13 +620,30 @@ export class VisualRenderer {
     gl.uniform1f(p.u.u_scalePx, this.pxPerDesign);
     gl.uniform1f(p.u.u_designH, this.visH);
     gl.uniform1f(p.u.u_twinkle, layer.twinkle);
-    gl.uniform1f(p.u.u_intensity, mod.intensity);
+    gl.uniform1f(p.u.u_intensity, mod.intensity + (frame.beat || 0) * (layer.beatReact ?? 0));
     gl.uniform1f(p.u.u_alpha, opacity * clamp(mod.glow, 0.2, 2));
     gl.uniform1i(p.u.u_mode, layer.mode === 'float' ? 1 : 0);
     gl.uniform3f(p.u.u_color1, c1[0], c1[1], c1[2]);
     gl.uniform3f(p.u.u_color2, c2[0], c2[1], c2[2]);
-    gl.uniform1f(p.u.u_glow, layer.glow);
-    gl.uniform1f(p.u.u_hue, mod.hue);
+    gl.uniform1f(p.u.u_glow, layer.glow + (frame.beat || 0) * (layer.beatReact ?? 0) * 0.8);
+    gl.uniform1f(p.u.u_hue, mod.hue + (frame.beat || 0) * (layer.beatHue ?? 0));
+    const dirRad = ((layer.direction ?? 0) * Math.PI) / 180;
+    gl.uniform1f(p.u.u_dir, dirRad);
+    gl.uniform1f(p.u.u_dirRand, clamp(layer.directionRandom ?? 1, 0, 1));
+    gl.uniform1f(p.u.u_tail, clamp(layer.tail ?? 0, 0, 1));
+    gl.uniform1f(p.u.u_beat, frame.beat || 0);
+    gl.uniform1f(p.u.u_beatReact, layer.beatReact ?? 0);
+    gl.uniform1f(p.u.u_beatHue, layer.beatHue ?? 0);
+    let useImg = 0;
+    if (layer.imageSrc) {
+      const img = this.getImage(layer.imageSrc);
+      if (img?.ready && img.tex) {
+        this.bindTexture(img.tex, 0);
+        gl.uniform1i(p.u.u_image, 0);
+        useImg = 1;
+      }
+    }
+    gl.uniform1i(p.u.u_useImage, useImg);
     const count = clamp(Math.round(layer.count), 1, this.particleCount);
     gl.drawArrays(gl.POINTS, 0, count);
     gl.bindVertexArray(null);

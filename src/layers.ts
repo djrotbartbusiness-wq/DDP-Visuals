@@ -183,6 +183,12 @@ export function createParticlesLayer(partial: Partial<ParticlesLayer> = {}): Par
     glow: 0.9,
     mode: 'rush',
     twinkle: 0.4,
+    direction: 0,
+    directionRandom: 1,
+    imageSrc: null,
+    tail: 0.2,
+    beatReact: 0.35,
+    beatHue: 0,
     behaviors: [defaultBehavior({ source: 'bass', target: 'intensity', amount: 0.4 })],
     ...partial,
   };

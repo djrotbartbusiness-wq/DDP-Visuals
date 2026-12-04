@@ -66,6 +66,12 @@ const particles = (patch: Partial<ParticlesLayer> = {}): ParticlesLayer => ({
   glow: 0.9,
   mode: 'rush',
   twinkle: 0.35,
+  direction: 0,
+  directionRandom: 1,
+  imageSrc: null,
+  tail: 0.2,
+  beatReact: 0.35,
+  beatHue: 0,
   ...patch,
 });
 

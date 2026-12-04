@@ -38,6 +38,10 @@ export function normalizeProject(project: Project): Project {
         const r = layer as Layer & { fill?: boolean };
         return { ...r, fill: !!r.fill, behaviors } as Layer;
       }
+      if (layer.type === 'particles') {
+        const p = layer as any;
+        return { ...p, behaviors, direction: p.direction ?? 0, directionRandom: p.directionRandom ?? 1, imageSrc: p.imageSrc ?? null, tail: p.tail ?? 0.2, beatReact: p.beatReact ?? 0.35, beatHue: p.beatHue ?? 0 } as Layer;
+      }
       if (layer.type !== 'image') return { ...layer, behaviors } as Layer;
       const img = layer as Layer & {
         maskCircle?: boolean;

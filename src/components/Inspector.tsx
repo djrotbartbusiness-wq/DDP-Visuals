@@ -982,6 +982,7 @@ function BarsControls({ layer, set }: { layer: SpectrumBarsLayer; set: SetLayer 
 }
 
 function ParticleControls({ layer, set }: { layer: ParticlesLayer; set: SetLayer }) {
+  const imgRef = useRef<HTMLInputElement>(null);
   return (
     <>
       <SelectField
@@ -994,57 +995,32 @@ function ParticleControls({ layer, set }: { layer: ParticlesLayer; set: SetLayer
         onChange={(mode) => set({ mode }, 'mode')}
       />
       <div className="two-col">
-        <NumberField
-          label="Count"
-          value={Math.round(layer.count)}
-          min={100}
-          max={24000}
-          step={100}
-          onChange={(count) => set({ count }, 'count')}
-        />
-        <NumberField
-          label="Size"
-          value={layer.size}
-          min={0.4}
-          max={20}
-          step={0.1}
-          onChange={(size) => set({ size }, 'size')}
-        />
+        <NumberField label="Count" value={Math.round(layer.count)} min={100} max={24000} step={100} onChange={(count) => set({ count }, 'count')} />
+        <NumberField label="Size" value={layer.size} min={0.4} max={20} step={0.1} onChange={(size) => set({ size }, 'size')} />
       </div>
-      <SquareSlider
-        label="Speed"
-        min={0}
-        max={4}
-        step={0.01}
-        value={layer.speed}
-        onChange={(speed) => set({ speed }, 'speed')}
-      />
-      <SquareSlider
-        label="Spread"
-        min={0.2}
-        max={5}
-        step={0.01}
-        value={layer.spread}
-        onChange={(spread) => set({ spread }, 'spread')}
-      />
-      <SquareSlider
-        label="Twinkle"
-        min={0}
-        max={1}
-        step={0.01}
-        value={layer.twinkle}
-        onChange={(twinkle) => set({ twinkle }, 'twinkle')}
-      />
+      <SquareSlider label="Speed" min={0} max={4} step={0.01} value={layer.speed} onChange={(speed) => set({ speed }, 'speed')} />
+      <SquareSlider label="Direction (°)" min={0} max={360} step={1} value={layer.direction ?? 0} onChange={(direction) => set({ direction }, 'dir')} format={(v)=>`${Math.round(v)}°`} />
+      <SquareSlider label="Direction random" min={0} max={1} step={0.01} value={layer.directionRandom ?? 1} onChange={(directionRandom) => set({ directionRandom }, 'dirRand')} />
+      <SquareSlider label="Spread" min={0.2} max={5} step={0.01} value={layer.spread} onChange={(spread) => set({ spread }, 'spread')} />
+      <SquareSlider label="Twinkle" min={0} max={1} step={0.01} value={layer.twinkle} onChange={(twinkle) => set({ twinkle }, 'twinkle')} />
+      <SquareSlider label="Tail / trail" min={0} max={1} step={0.01} value={layer.tail ?? 0} onChange={(tail) => set({ tail }, 'tail')} />
       <ColorField label="Color A" value={layer.color1} onChange={(color1) => set({ color1 }, 'c1')} />
       <ColorField label="Color B" value={layer.color2} onChange={(color2) => set({ color2 }, 'c2')} />
-      <SquareSlider
-        label="Glow"
-        min={0}
-        max={3}
-        step={0.01}
-        value={layer.glow}
-        onChange={(glow) => set({ glow }, 'glow')}
-      />
+      <SquareSlider label="Glow" min={0} max={3} step={0.01} value={layer.glow} onChange={(glow) => set({ glow }, 'glow')} />
+      <Divider label="Beat reaction" />
+      <SquareSlider label="Beat react" min={0} max={2} step={0.01} value={layer.beatReact ?? 0} onChange={(beatReact) => set({ beatReact }, 'beatReact')} />
+      <SquareSlider label="Beat hue shift" min={0} max={2} step={0.01} value={layer.beatHue ?? 0} onChange={(beatHue) => set({ beatHue }, 'beatHue')} />
+      <Divider label="Particle image" />
+      <div className="two-col">
+        <button className="btn btn--sm btn--ghost" onClick={() => imgRef.current?.click()}>Upload image</button>
+        <button className="btn btn--sm btn--ghost" onClick={() => set({ imageSrc: null }, 'pimg')}>Remove image</button>
+      </div>
+      <input ref={imgRef} type="file" accept="image/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+        const img = await fileToImage(f);
+        set({ imageSrc: img.src }, 'pimg');
+      }} />
+      {layer.imageSrc ? <div style={{ fontSize: 11, color: '#9aa' }}>Custom particle image active.</div> : <div style={{ fontSize: 11, color: '#778' }}>No image - using glow particles.</div>}
     </>
   );
 }

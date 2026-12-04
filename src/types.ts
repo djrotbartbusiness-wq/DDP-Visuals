@@ -131,6 +131,12 @@ export interface ParticlesLayer extends LayerBase {
   glow: number;
   mode: 'rush' | 'float';
   twinkle: number;
+  direction: number; // degrees, 0=right, 90=down in screen space
+  directionRandom: number; // 0..1
+  imageSrc: string | null;
+  tail: number; // 0..1 trail length
+  beatReact: number; // 0..1 extra intensity/glow on beat
+  beatHue: number; // 0..1 hue shift on beat
 }
 
 export type Layer =
