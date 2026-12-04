@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "start": "node server.js",
+    "serve": "node server.js",
     "start:mjs": "node server.mjs"
   },
   "dependencies": {

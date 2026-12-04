@@ -59,7 +59,7 @@ export function AdminPage() {
       if (msg === 'Failed to fetch') {
         setError('Cannot reach server API. Start the server with: npm start, then open the app on that server URL.');
       } else if (msg.includes('404') || msg.includes('405')) {
-        setError(`Server API not reachable (${msg.includes('405') ? '405' : '404'}). Deploy/run the Node server so /api/* routes are handled by server.mjs.`);
+        setError(`Server API not reachable (${msg.includes('405') ? '405' : '404'}). Run the Node server (node server.js) so /api/* routes are handled.`);
       } else {
         setError(msg);
       }

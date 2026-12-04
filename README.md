@@ -17,8 +17,20 @@ Open the URL Vite prints (usually http://localhost:5173). For a production build
 
 ```bash
 npm run build
-npm run preview
+npm start
 ```
+
+`npm start` runs `server.js`, which is a single Node/Express server that serves both
+the built client from `dist/` and all `/api/*` routes (auth, projects, templates,
+stats, server-side export). Default port is `4177`; set `PORT` to override.
+
+Deployment entrypoints are all `node server.js`:
+
+- `Procfile` → `web: node server.js`
+- `Dockerfile` → `CMD ["node", "server.js"]`
+- `package.json` → `"start": "node server.js"`
+
+If a host shows `dist/ not found`, run `npm run build` before starting the server.
 
 ## What's inside
 
