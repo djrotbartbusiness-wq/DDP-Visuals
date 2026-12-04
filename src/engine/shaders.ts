@@ -152,10 +152,15 @@ void main() {
   int mshape = u_maskShape;
   if (u_useTex > 0.5 && mshape == 0 && u_maskCircle > 0.5) mshape = 1; // legacy
 
+  bool insideTex = true;
   if (u_useTex > 0.5) {
     vec2 uv = (v_local / max(u_halfSize, vec2(1.0))) * 0.5 + 0.5;
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
-    vec4 tex = texture(u_tex, uv);
+    insideTex = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
+    // Only clip the solid image draw to the source rect. The glow pass is
+    // allowed to extend past it so the halo can follow the mask silhouette
+    // (circle / rounded / diamond) instead of the square texture bounds.
+    if (!insideTex && u_glowOnly < 0.5) discard;
+    vec4 tex = texture(u_tex, clamp(uv, 0.0, 1.0));
     vec3 tinted = mix(tex.rgb, u_tint, u_tintAmt);
     base = hueShift(tinted, u_hue);
     alpha = tex.a;
@@ -175,23 +180,10 @@ void main() {
     float dist = max(gd, 0.0);
     float r = max(u_glowRadius, 0.5);
     float g = exp(-dist / (r * 0.35)) * (1.0 - smoothstep(r * 0.45, r * 1.4, dist));
-    float ga = 1.0;
-    if (u_useTex > 0.5) {
-      vec2 uv = (v_local / max(u_halfSize, vec2(1.0))) * 0.5 + 0.5;
-      if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
-        ga = texture(u_tex, uv).a;
-      } else {
-        ga = 0.0;
-      }
-      if (u_maskShape > 0) {
-        float soft = max(0.6, u_maskSoftness * min(u_halfSize.x, u_halfSize.y));
-        ga *= 1.0 - smoothstep(-soft, soft, gd);
-      }
-      // for no-mask images, glow should follow image alpha, not rect
-      if (u_maskShape == 0) {
-        g *= ga;
-        gd = (1.0 - ga) * 20.0;
-      }
+    if (u_useTex > 0.5 && u_maskShape == 0) {
+      // No mask: follow the image's own alpha silhouette (transparent PNG).
+      float ga = insideTex ? texture(u_tex, clamp((v_local / max(u_halfSize, vec2(1.0))) * 0.5 + 0.5, 0.0, 1.0)).a : 0.0;
+      g *= ga;
     }
     outColor = vec4(u_glowColor * g * u_glow * 1.9 * u_alpha, 1.0);
     return;

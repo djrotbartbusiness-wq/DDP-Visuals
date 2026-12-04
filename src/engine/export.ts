@@ -660,6 +660,14 @@ export async function exportRealtime(options: ExportOptions): Promise<ExportResu
     ranges.push([Math.min(i0, bins - 1), Math.min(i1, bins)]);
   }
 
+  let kickBaseline = 0;
+  let prevKickRaw = 0;
+  let kickPeak = 0;
+  let kickEnv = 0;
+  let lastKickAt = -99;
+  let lastSampleAt = 0;
+  let kickFrames = 0;
+
   const sample = (time: number): AudioFrameData => {
     if (!analyser) {
       const s = syntheticFrame(time);
@@ -684,11 +692,35 @@ export async function exportRealtime(options: ExportOptions): Promise<ExportResu
       else if (b < 28) mid += spectrum[b] / 19;
       else if (b < 50) treble += spectrum[b] / 22;
     }
-    const kickVal = Math.min(1, kickSum * 2.4);
     const bassVal = Math.min(1, bass * 1.6);
     const midVal = Math.min(1, mid * 1.9);
     const highVal = Math.min(1, treble * 2.1);
     const snareVal = Math.min(1, midVal * 0.6 + highVal * 0.5);
+
+    // Kick: only hard sub transients; slow baseline rejects sustained bass.
+    const kickRaw = Math.min(1, kickSum * 2.5);
+    if (kickFrames++ === 0) { kickBaseline = kickRaw; prevKickRaw = kickRaw; }
+    const dt = Math.min(0.1, Math.max(0.004, time - lastSampleAt || 1 / 60));
+    lastSampleAt = time;
+    const kickFlux = Math.max(0, kickRaw - prevKickRaw);
+    prevKickRaw = kickRaw;
+    kickBaseline += (kickRaw - kickBaseline) * (kickRaw > kickBaseline ? 0.05 : 0.11);
+    const kickTransient = Math.max(0, kickRaw - kickBaseline);
+    kickPeak = Math.max(kickTransient, kickPeak * Math.exp(-dt / 1.3));
+    const hardEnough = kickPeak < 0.02 || kickTransient >= kickPeak * 0.47;
+    const kickOn =
+      kickFlux > 0.012 &&
+      kickRaw > 0.316 &&
+      kickTransient > 0.06 &&
+      hardEnough &&
+      time - lastKickAt > 0.16 &&
+      kickRaw * 0.9 + kickTransient * 2.0 > snareVal * 0.85;
+    if (kickOn) lastKickAt = time;
+    kickEnv = kickOn
+      ? Math.max(kickEnv * Math.exp(-dt * 8), Math.min(1, kickRaw * 0.5 + kickTransient * 3.0))
+      : kickEnv * Math.exp(-dt * 8);
+    const kickVal = kickEnv;
+
     return {
       time,
       spectrum,

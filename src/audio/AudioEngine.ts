@@ -38,6 +38,10 @@ export class AudioEngine {
   private kickEnv = 0;
   private snareEnv = 0;
   private kickHistory: number[] = [];
+  private kickBaseline = 0;
+  private prevKickRaw = 0;
+  private kickPeak = 0;
+  private kickFrames = 0;
   private bassHistory: number[] = [];
   private snareHistory: number[] = [];
   private prevSpectrum = new Float32Array(BANDS);
@@ -221,6 +225,7 @@ export class AudioEngine {
     this.kick = 0; this.bass = 0; this.snare = 0; this.low = 0; this.mid = 0; this.high = 0; this.treble = 0; this.volume = 0; this.beat = 0;
     this.kickEnv = 0; this.snareEnv = 0;
     this.kickHistory = []; this.bassHistory = []; this.snareHistory = [];
+    this.kickBaseline = 0; this.prevKickRaw = 0; this.kickPeak = 0; this.kickFrames = 0;
   }
 
   /** Read realtime analysis; falls back to musical idle motion when no track is loaded. */
@@ -296,21 +301,49 @@ export class AudioEngine {
     this.treble = this.high;
     this.volume += (volTarget - this.volume) * (volTarget > this.volume ? 0.6 : 0.12);
 
-    // Kick: sub transient, reject sustained bass
+    // Kick: only hard sub transients. The slow baseline tracks the sustained
+    // low-end level so held bass notes never register, and the adaptive peak
+    // gate only lets the hardest hits of the current section through.
     const kickRaw = clamp(gate(subE * 2.5 * sens(det.kick), det.kick));
+    if (this.kickFrames++ === 0) {
+      this.kickBaseline = kickRaw;
+      this.prevKickRaw = kickRaw;
+      this.kickPeak = 0;
+    }
+    const kickFlux = Math.max(0, kickRaw - this.prevKickRaw);
+    this.prevKickRaw = kickRaw;
     this.kickHistory.push(kickRaw);
-    if (this.kickHistory.length > 40) this.kickHistory.shift();
-    const kickAvg = this.kickHistory.reduce((a, b) => a + b, 0) / this.kickHistory.length;
-    const kickTransient = Math.max(0, kickRaw - kickAvg * 1.08 - (det.kick.threshold ?? 0.08) * 0.35);
+    if (this.kickHistory.length > 48) this.kickHistory.shift();
+    this.kickBaseline +=
+      (kickRaw - this.kickBaseline) * (kickRaw > this.kickBaseline ? 0.05 : 0.11);
+    const kickTransient = Math.max(0, kickRaw - this.kickBaseline);
+    this.kickPeak = Math.max(kickTransient, this.kickPeak * Math.exp(-dt / 1.3));
+    const kickSens = clamp((det.kick.sensitivity ?? 60) / 100);
+    const hardestFraction = clamp(0.74 - kickSens * 0.6, 0.12, 0.74);
+    const hardEnough = this.kickPeak < 0.02 || kickTransient >= this.kickPeak * hardestFraction;
+
     const snareRaw = clamp(gate((snBodyE * 0.9 + snSnapE * 1.6) * 1.1 * sens(det.snare), det.snare));
     const bassHistAvg = this.bassHistory.length ? this.bassHistory.reduce((a,b)=>a+b,0)/this.bassHistory.length : 0;
-    const sustainedBass = bassE > bassHistAvg * 0.92 && kickTransient < (det.kick.minTrigger ?? 0.05);
-    const kickCooldown = (det.kick.cooldownMs ?? 120) / 1000;
+    const sustainedBass =
+      bassE > bassHistAvg * 1.05 && kickFlux < Math.max(0.02, this.kickPeak * 0.18);
+    const kickCooldown = Math.max(0.16, (det.kick.cooldownMs ?? 120) / 1000);
     const elapsed = this.ctx ? this.ctx.currentTime : 0;
+    const kickFloor = Math.max(
+      0.14 + (1 - kickSens) * 0.34,
+      det.kick.threshold ?? 0.08,
+    );
     let kickTargetEnv = this.kickEnv * Math.exp(-dt * (4 + (1 - clamp(det.kick.release ?? 0.25,0,1)) * 12));
-    if (!sustainedBass && kickRaw > (det.kick.threshold ?? 0.08) && kickTransient > (det.kick.minTrigger ?? 0.05) && elapsed - this.lastKickAt > kickCooldown) {
-      if (kickRaw * 0.9 + kickTransient * 2.0 > snareRaw * 0.55) {
-        kickTargetEnv = Math.max(kickTargetEnv, clamp(kickRaw * 0.55 + kickTransient * 3.2 + flux * 2.0));
+    const kickCandidate =
+      !sustainedBass &&
+      kickFlux > 0.012 &&
+      kickRaw > kickFloor &&
+      kickTransient > Math.max(0.06, (det.kick.minTrigger ?? 0.05) * 1.6) &&
+      hardEnough &&
+      elapsed - this.lastKickAt > kickCooldown;
+    if (kickCandidate) {
+      // A kick must stay sub-dominant; otherwise this is a snare/clap.
+      if (kickRaw * 0.9 + kickTransient * 2.0 > snareRaw * 0.85) {
+        kickTargetEnv = Math.max(kickTargetEnv, clamp(kickRaw * 0.5 + kickTransient * 3.0 + flux * 1.6));
         this.lastKickAt = elapsed;
       }
     }

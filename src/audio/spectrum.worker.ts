@@ -160,21 +160,31 @@ self.onmessage = (event: MessageEvent<AnalyzeMessage>) => {
     if (f % 96 === 0) (self as unknown as Worker).postMessage({ type: 'progress', value: f / frames });
   }
 
-  // Kick detection: sub transient, reject sustained bass
+  // Kick detection: only hard sub transients, reject sustained bass
   let kickEnv = 0, lastKick = -99;
+  let kickBaseline = 0, prevKick = 0, kickPeak = 0;
+  const kickDt = 1 / fps;
+  const hardestFraction = 0.47;
+  const kickFloor = 0.316;
   for (let f = 0; f < frames; f++) {
-    const localAvg = avg(subRaw, f - 40, f);
-    const bassAvg = avg(bassRaw, f - 40, f);
-    const transient = Math.max(0, subRaw[f] - localAvg * 1.08 - 0.025);
+    const kickRaw = subRaw[f];
+    if (f === 0) { kickBaseline = kickRaw; prevKick = kickRaw; }
+    const kickFlux = Math.max(0, kickRaw - prevKick);
+    prevKick = kickRaw;
+    kickBaseline += (kickRaw - kickBaseline) * (kickRaw > kickBaseline ? 0.05 : 0.11);
+    const transient = Math.max(0, kickRaw - kickBaseline);
+    kickPeak = Math.max(transient, kickPeak * Math.exp(-kickDt / 1.3));
+    const hardEnough = kickPeak < 0.02 || transient >= kickPeak * hardestFraction;
+    const bassAvg = avg(bassRaw, f - 48, f);
+    const sustainedBass = bassRaw[f] > bassAvg * 1.05 && kickFlux < Math.max(0.02, kickPeak * 0.18);
     const fluxT = Math.max(0, flux[f] - avg(flux, f - 30, f) * 1.1);
-    const sustainedBass = bassRaw[f] > bassAvg * 0.95 && transient < 0.05;
-    const cooldown = Math.max(3, Math.round(fps * 0.12));
+    const cooldown = Math.max(6, Math.round(fps * 0.16));
     let target = 0;
-    if (!sustainedBass && subRaw[f] > 0.12 && transient > 0.03 && f - lastKick >= cooldown) {
-      // Require kick-like: strong sub transient, not mostly high-mid snap
+    if (!sustainedBass && kickFlux > 0.012 && kickRaw > 0.316 && transient > 0.06 && hardEnough && f - lastKick >= cooldown) {
+      // A kick must stay sub-dominant, otherwise this is a snare/clap.
       const snap = snareRaw[f];
-      if (subRaw[f] * 0.9 + transient * 2.0 > snap * 0.55) {
-        target = clamp(subRaw[f] * 0.55 + transient * 3.2 + fluxT * 2.0);
+      if (kickRaw * 0.9 + transient * 2.0 > snap * 0.85) {
+        target = clamp(kickRaw * 0.5 + transient * 3.0 + fluxT * 1.6);
         lastKick = f;
       }
     }

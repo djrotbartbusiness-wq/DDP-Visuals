@@ -229,7 +229,7 @@ export const DETECTION_PRESETS: Record<Exclude<DetectionPreset, 'custom'>, Parti
 export function defaultDetectionSettings(): DetectionSettings {
   return {
     preset: 'normal',
-    kick: { ...DEFAULT_CHANNEL, cooldownMs: 120, threshold: 0.09 },
+    kick: { ...DEFAULT_CHANNEL, sensitivity: 48, threshold: 0.15, minTrigger: 0.09, cooldownMs: 170, release: 0.22, smoothing: 0.18 },
     bass: { ...DEFAULT_CHANNEL, cooldownMs: 60, release: 0.18, smoothing: 0.28 },
     snare: { ...DEFAULT_CHANNEL, cooldownMs: 110, threshold: 0.1 },
     low: { ...DEFAULT_CHANNEL, smoothing: 0.25 },
